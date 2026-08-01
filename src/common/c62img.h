@@ -1,0 +1,31 @@
+//--------------------------------------------------------------------------------------------------
+// File		: c62img.h
+// Desc		: イメージヘッダ 
+//--------------------------------------------------------------------------------------------------
+#ifndef	__C62_IMG_H__
+#define	__C62_IMG_H__
+
+#include "common.h"
+
+// タイプID 
+#define	C62IMG_TYPE_SSG		(0)		// 7up sprite tile format 16x16
+#define	C62IMG_TYPE_SCG		(1)		// 7up bg tile format 8x8
+#define	C62IMG_TYPE_KCG		(2)		// king bg tile format 8x8
+#define	C62IMG_TYPE_KPIC	(3)		// king bitmap image format
+#define	C62IMG_TYPE_RPIC	(4)		// rainbow DCT/RLE image format
+#define	C62IMG_TYPE_RMPV	(5)		// rainbow motion picture video format
+#define	C62IMG_TYPE_APIC	(6)		// aurora texture image format
+#define	C62IMG_TYPE_APPK	(7)		// aurora texture image packet format
+#define	C62IMG_TYPE_CLUT	(31)	// clut
+
+// 共通ヘッダ 
+struct C62IMAGEHEADER {
+	u8	type;			// ファイルタイプ 
+	u8	bpp;			// ビット深度 
+	u16	size;			// イメージサイズ 
+	u16	width;			// イメージ幅 
+	u16	height;			// イメージ高さ 
+	u8 parameter[8];	// タイプ専用情報を入れる 
+};
+
+#endif	// __C62_IMG_H__
