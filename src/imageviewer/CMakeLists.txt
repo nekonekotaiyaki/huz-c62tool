@@ -28,9 +28,6 @@ add_custom_target(generate_idct_shader_tables
 # SDL2
 find_package(SDL2 REQUIRED)
 
-# OpenAL
-find_package(OpenAL REQUIRED)
-
 # 実行ファイル 
 set_source_files_properties(rpic_stage_idct.cpp PROPERTIES OBJECT_DEPENDS ${IDCT_CODE_TBL})
 set_source_files_properties(rpic_stage_pack.cpp PROPERTIES OBJECT_DEPENDS ${PACK_CODE_TBL})
@@ -93,7 +90,6 @@ target_include_directories(imageviewer PRIVATE
 
 target_link_libraries(imageviewer PRIVATE
 	SDL2::SDL2
-	OpenAL::OpenAL
 	samplerate
 	compute
 	huffman
