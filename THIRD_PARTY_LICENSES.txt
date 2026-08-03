@@ -9,11 +9,18 @@ Please refer to the license texts below for details on your rights and obligatio
 Library: libsamplerate
 Website: https://github.com/libsndfile/libsamplerate
 License: LGPL v2.1, Additional BSD-style license
+Usage: Statically linked (imageviewer)
 ────────────────────────────────────────────
 -----------------------------
 LGPL v2.1
 -----------------------------
 https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+
+Note on static linking:
+This program links libsamplerate statically. In compliance with LGPL v2.1
+Section 6, the complete source code of this program is made available,
+allowing users to modify and relink against a modified version of
+libsamplerate.
 
 -----------------------------
 Additional BSD-style license:
@@ -43,4 +50,207 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 THE POSSIBILITY OF SUCH DAMAGE.
 
 
+────────────────────────────────────────────
+Library: SDL2
+Website: https://www.libsdl.org/
+License: zlib License
+Usage: Dynamically linked (imageviewer). SDL2.dll is redistributed
+       alongside the executable.
+────────────────────────────────────────────
+Simple DirectMedia Layer
+Copyright (C) 1997-2024 Sam Lantinga <slouken@libsdl.org>
 
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+
+────────────────────────────────────────────
+Library: argtable3
+Website: https://www.argtable.org/
+License: BSD 3-Clause License (bundles several permissively-licensed
+         third-party components; see below)
+Usage: Vendored source, statically linked (imageconv, audioconv, movieconv)
+Note: The original LICENSE file is also retained in the vendored
+      source directory (src/common/argtable3/), as required
+      by its license terms.
+────────────────────────────────────────────
+argtable3 itself:
+
+Copyright (C) 1998-2001,2003-2011,2013 Stewart Heitmann
+<sheitmann@users.sourceforge.net>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of STEWART HEITMANN nor the names of its contributors
+      may be used to endorse or promote products derived from this software
+      without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL STEWART HEITMANN BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- Bundled component: FreeBSD getopt library (NetBSD-derived) ---
+
+Copyright (c) 2000 The NetBSD Foundation, Inc.
+All rights reserved.
+
+This code is derived from software contributed to The NetBSD Foundation
+by Dieter Baron and Thomas Klausner.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE NETBSD FOUNDATION, INC. AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE FOUNDATION OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+--- Bundled component: Tcl library ---
+
+This software is copyrighted by the Regents of the University of
+California, Sun Microsystems, Inc., Scriptics Corporation, ActiveState
+Corporation and other parties. The following terms apply to all files
+associated with the software unless explicitly disclaimed in
+individual files.
+
+The authors hereby grant permission to use, copy, modify, distribute,
+and license this software and its documentation for any purpose, provided
+that existing copyright notices are retained in all copies and that this
+notice is included verbatim in any distributions. No written agreement,
+license, or royalty fee is required for any of the authorized uses.
+
+THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTY OF ANY
+KIND, EITHER EXPRESSED OR IMPLIED.
+
+--- Bundled component: C Hash Table library ---
+
+Copyright (c) 2002, Christopher Clark
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+* Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer in the
+  documentation and/or other materials provided with the distribution.
+* Neither the name of the original author; nor the names of any contributors
+  may be used to endorse or promote products derived from this software
+  without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.
+
+--- Bundled component: The Better String library (bstrlib) ---
+
+Copyright (c) 2014, Paul Hsieh
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+* Neither the name of bstrlib nor the names of its contributors may be used
+  to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED.
+
+
+────────────────────────────────────────────
+Component: GCC runtime (libstdc++, libgcc)
+Website: https://gcc.gnu.org/
+License: GPL v3 with GCC Runtime Library Exception
+Usage: Statically linked (all executables: -static-libgcc -static-libstdc++)
+────────────────────────────────────────────
+This program statically links the GCC runtime libraries (libstdc++,
+libgcc). These libraries are licensed under the GNU GPL v3 with the
+GCC Runtime Library Exception, which permits static linking without
+requiring the linked program to be distributed under the GPL as a
+consequence of this linkage alone.
+
+Full text of the exception:
+https://www.gnu.org/licenses/gcc-exception-3.1.html
+
+
+────────────────────────────────────────────
+Component: libwinpthread (mingw-w64)
+Website: https://www.mingw-w64.org/
+License: mingw-w64 runtime license (MIT-style)
+Usage: Statically linked (all executables, via -static)
+────────────────────────────────────────────
+Copyright (c) the mingw-w64 project contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files, to deal in
+the software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the software, subject to including the above
+copyright notice in all copies.
+
+Full text: https://sourceforge.net/p/mingw-w64/mingw-w64/ci/master/tree/COPYING
+
+
+────────────────────────────────────────────
+Tool: ffmpeg
+Website: https://ffmpeg.org/
+License: LGPL / GPL (depends on build configuration)
+Usage: NOT bundled. Invoked as an external process (movieconv only).
+       Users must install ffmpeg separately and ensure it is available
+       in PATH.
+────────────────────────────────────────────
+This project does not redistribute ffmpeg. movieconv invokes the
+user-installed ffmpeg executable as a separate process via the OS
+process API; no ffmpeg code is linked into this project. Users are
+responsible for obtaining ffmpeg and complying with its license
+according to their chosen build/configuration.
