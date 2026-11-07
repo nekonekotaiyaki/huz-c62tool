@@ -239,10 +239,10 @@ void SupDecoder::UnpackSGPlane(const u16 **cursor, u8 *dest, s32 pitch, s32 nibb
 	for (s32 y = 0; y < 16; y++) {
 		u8 *line = dest + (y * pitch);
 		for (s32 x = 0; x < 16; x++) {
-			u32 ch0 = (sg0[y] >> x) & 1;
-			u32 ch1 = (sg1[y] >> x) & 1;
-			u32 ch2 = (sg2[y] >> x) & 1;
-			u32 ch3 = (sg3[y] >> x) & 1;
+			u32 ch0 = (sg0[y] >> (15 - x)) & 1;
+			u32 ch1 = (sg1[y] >> (15 - x)) & 1;
+			u32 ch2 = (sg2[y] >> (15 - x)) & 1;
+			u32 ch3 = (sg3[y] >> (15 - x)) & 1;
 			u32 nibble = ch0 | (ch1 << 1) | (ch2 << 2) | (ch3 << 3);
 			line[x] |= (u8)(nibble << nibbleShift);
 		}
@@ -269,10 +269,10 @@ void SupDecoder::UnpackCGPlane(const u16 **cursor, u8 *dest, s32 pitch, s32 nibb
 		u16 word1 = cg1[y];
 		u8 *line = dest + (y * pitch);
 		for (s32 x = 0; x < 8; x++) {
-			u32 ch0 = (word0 >> x) & 1;
-			u32 ch1 = (word0 >> (8 + x)) & 1;
-			u32 ch2 = (word1 >> x) & 1;
-			u32 ch3 = (word1 >> (8 + x)) & 1;
+			u32 ch0 = (word0 >> ( 7 - x)) & 1;
+			u32 ch1 = (word0 >> (15 - x)) & 1;
+			u32 ch2 = (word1 >> ( 7 - x)) & 1;
+			u32 ch3 = (word1 >> (15 - x)) & 1;
 			u32 nibble = ch0 | (ch1 << 1) | (ch2 << 2) | (ch3 << 3);
 			line[x] |= (u8)(nibble << nibbleShift);
 		}

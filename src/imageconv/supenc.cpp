@@ -506,10 +506,10 @@ void SupEncoder::PackCGPlane(Image *img, s32 index, s32 nibbleShift, u16 *cg0, u
 			u32 ch1 = (nibble >> 1) & 1;
 			u32 ch2 = (nibble >> 2) & 1;
 			u32 ch3 = (nibble >> 3) & 1;
-			word0 |= (ch0 << x);
-			word0 |= (ch1 << (8 + x));
-			word1 |= (ch2 << x);
-			word1 |= (ch3 << (8 + x));
+			word0 |= (ch0 << ( 7 - x));
+			word0 |= (ch1 << (15 - x));
+			word1 |= (ch2 << ( 7 - x));
+			word1 |= (ch3 << (15 - x));
 		}
 		cg0[y] = word0;
 		cg1[y] = word1;
@@ -539,10 +539,10 @@ void SupEncoder::PackSGPlane(
 		for (s32 x = 0; x < 16; x++) {
 			u32 pixel = img->getCharacterPixel(index, x, y);
 			u32 nibble = (pixel >> nibbleShift) & 0xf;
-			word0 |= ((nibble >> 0) & 1) << x;
-			word1 |= ((nibble >> 1) & 1) << x;
-			word2 |= ((nibble >> 2) & 1) << x;
-			word3 |= ((nibble >> 3) & 1) << x;
+			word0 |= ((nibble >> 0) & 1) << (15 - x);
+			word1 |= ((nibble >> 1) & 1) << (15 - x);
+			word2 |= ((nibble >> 2) & 1) << (15 - x);
+			word3 |= ((nibble >> 3) & 1) << (15 - x);
 		}
 		sg0[y] = word0;
 		sg1[y] = word1;
