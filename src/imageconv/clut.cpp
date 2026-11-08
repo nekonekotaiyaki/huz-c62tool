@@ -96,10 +96,10 @@ s32 Clut::convertBGRToRGB()
 			p += mStride;
 		}
 		mFormat = CLUT_FORMAT_RGB;
-		printf("convert\n");
+		//printf("convert\n");
 	}
 	else {
-		printf("no!!!!!\n");
+		//printf("no!!!!!\n");
 	}
 	return (0);
 }

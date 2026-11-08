@@ -84,6 +84,12 @@ s32 RainbowDecoder::exec(u8 *image, u8 *clut)
 		clutNum = clutHeader->width;	
 		clutTop = clut + sizeof(C62IMAGEHEADER);
 	}
+	else {
+		if (bpp <= 8) {
+			fprintf(stderr, "bpp(%d) needs clut.\n", bpp);
+			return (-1);
+		}
+	}
 	
 	// dct
 	s32 result;
@@ -180,7 +186,8 @@ s32 RainbowDecoder::CreateImageFromDCT(u8 *imageTop, u8 kr_block_num, u8 NRy, u8
 				// カラーを取り出す 
 				u32 yuv = blockTop[(y * mWidth) + x];
 				u32 rgb = YUV24ToRGB(yuv);
-				memcpy(dest, &rgb, 3);
+				//memcpy(dest, &rgb, 3);
+				WriteBGR(dest, rgb);
 				dest += 3;
 			}
 		}
@@ -252,9 +259,7 @@ s32 RainbowDecoder::CreateImageFromRLE(u8 *imageTop, u8 *clutTop, s32 clutNum, u
 
 				// イメージにコピー 
 				u32 rgb = YUV16ToRGB(clut[plttIndex]);
-				dest[0] = (rgb & 0xff0000) >> 16;	// R
-				dest[1] = (rgb & 0x00ff00) >> 8;	// G
-				dest[2] = (rgb & 0x0000ff) >> 0;	// B
+				WriteBGR(dest, rgb);
 				dest += 3;
 			}
 		}

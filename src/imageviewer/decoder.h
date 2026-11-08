@@ -30,6 +30,8 @@ protected:
 	u32 YUV16ToRGB(u16 src);
 	u32 YUV24ToRGB(u32 src);
 	u8 ClampU8(float v);
+	void WriteRGB(u8 *dest, u32 rgb);
+	void WriteBGR(u8 *dest, u32 rgb);
 	void WritePixel(u32 rgb, s32 x, s32 y);
 
 	u32 mWidth;

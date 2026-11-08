@@ -35,6 +35,12 @@ SupDecoder::~SupDecoder()
 //--------------------------------------------------------------------------------------------------
 s32 SupDecoder::exec(u8 *image, u8 *clut)
 {
+	// clutがない場合はエラー 
+	if (!clut) {
+		fprintf(stderr, "clut is null. 7up image needs clut.\n");
+		return (-1);
+	}
+
 	C62IMAGEHEADER *header = (C62IMAGEHEADER*)image;
 	struct PARAMETER {
 		u32	data_size;

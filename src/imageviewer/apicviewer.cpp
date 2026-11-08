@@ -130,7 +130,7 @@ float4 main(PS_INPUT Input) : SV_Target
 	}
 
 	// 色 
-	I = 7;
+	//I = 7;
 	IC = (I << C_bits) | C;
 
 	// YUV844
@@ -270,7 +270,7 @@ s32 ApicViewer::show()
 		// 1/60
 		u32 now = SDL_GetTicks();
 		if ((now - startTime) >= 17) {
-			//angle += DirectX::XMConvertToRadians(0.5f);
+			angle += DirectX::XMConvertToRadians(0.5f);
 			world = DirectX::XMMatrixRotationY(angle);
 			RenderFrame(&world, &view, &proj);
 			startTime = now;

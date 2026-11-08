@@ -70,6 +70,12 @@ s32 KingDecoder::exec(u8 *image, u8 *clut)
 			}
 		}
 	}
+	else {
+		if (bpp < 16) {
+			fprintf(stderr, "bpp(%d) needs clut.\n", bpp);
+			return (-1);
+		}
+	}
 
 	// デコードする 
 	s32 result = -1;

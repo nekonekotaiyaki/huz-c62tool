@@ -194,9 +194,9 @@ s32 KingEncoder::OutputIndexColor(const char *outputfile, Image *image, Clut *cl
 			// CLUTを取得 
 			u32 n = 1 << mTargetBpp;
 			u32 *srcRGB = cq.srcClut(mTargetBpp);
-			u32 *inRGB = new u32[n];
+			u32 *inRGB = new u32[n];	// RRGGBB
 			memcpy(inRGB, srcRGB, sizeof(u32)*n);
-			Clut *newClut = new Clut((u8*)inRGB, n, sizeof(u32), CLUT_FORMAT_RGB);
+			Clut *newClut = new Clut((u8*)inRGB, n, sizeof(u32), CLUT_FORMAT_BGR);
 
 			// 書き出し 
 			s32 result = OutputClut(newClut, outputfile);

@@ -113,11 +113,11 @@ s32 AuroraEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 		s32 Cbits = target_bpp;
 		u32 *inRGB = cq.srcClut(target_bpp);
 		u32 *outRGB = GenerateGradClut(inRGB, Ibits, Cbits);
-		outClut = new Clut((u8*)outRGB, 512, sizeof(u32), CLUT_FORMAT_RGB);
+		outClut = new Clut((u8*)outRGB, 512, sizeof(u32), CLUT_FORMAT_BGR);
 	}
 	else {
 		u32 *data = cq.srcClut(9);
-		outClut = new Clut((u8*)data, 512, sizeof(u32), CLUT_FORMAT_RGB);
+		outClut = new Clut((u8*)data, 512, sizeof(u32), CLUT_FORMAT_BGR);
 	}
 
 	// CLUTを書き出す 
