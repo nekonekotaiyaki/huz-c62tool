@@ -81,24 +81,25 @@ s32 RainbowEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 		result = EncodeDCT(outputfile, srcImg);
 	}
 	else {
+
+		// YUVにしてから減色する 
+		Image *yuvImg = ConvertFullColorToYuvImage(srcImg);
 		ColorQuantizer cq;
-		cq.addPixels(srcImg->data(), srcImg->width(), srcImg->height(), srcImg->pitch(), 24);
+		cq.addPixels(yuvImg->data(), yuvImg->width(), yuvImg->height(), yuvImg->pitch(), 24);
 		cq.buildPalletes();
 		u16 *reducedImg = cq.reduce16(
-			srcImg->data(),
-			srcImg->width(),
-			srcImg->height(),
-			srcImg->pitch(),
+			yuvImg->data(),
+			yuvImg->width(),
+			yuvImg->height(),
+			yuvImg->pitch(),
 			24,
 			mTargetBpp);
 		u32 reducedPitch = srcImg->width() * sizeof(u16);
+		delete yuvImg;
 
 		u32 n = 1 << mTargetBpp;
-		u32 *srcRGB = cq.srcClut(mTargetBpp);
-		u32 *inRGB = new u32[n];	// RRGGBB
-		memcpy(inRGB, srcRGB, sizeof(u32)*n);
-
-		Clut *newClut = new Clut((u8*)inRGB, n, sizeof(u32), CLUT_FORMAT_BGR);
+		u16 *yuv = cq.makeClut(mTargetBpp);	// YUV844。Clutが所有する 
+		Clut *newClut = new Clut((u8*)yuv, n, sizeof(u16), CLUT_FORMAT_YUV);
 		Image *newImg = new Image(
 			(u8*)reducedImg,
 			reducedPitch,

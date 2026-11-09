@@ -60,8 +60,11 @@ u16 Encoder::RGBToYUV16(u32 src)
 	u8 Y = ClampU8( 0.299 * R + 0.587  * G + 0.114  * B);
 	u8 U = ClampU8(-0.169 * R - 0.3316 * G + 0.500  * B + 128);
 	u8 V = ClampU8( 0.500 * R - 0.4186 * G - 0.0813 * B + 128);
-	u8 U4 = ((U + 8) & 0xf0) >> 0;
-	u8 V4 = ((V + 8) & 0xf0) >> 4;
+
+	// 四捨五入して4bitにする。
+	// 248異常は15で止める（オーバーフローで0に戻らないように） 
+	u8 U4 = (U >= 248) ? 0xf0 : ((U + 8) & 0xf0) >> 0;
+	u8 V4 = (V >= 248) ? 0x0f : ((V + 8) & 0xf0) >> 4;
 	return ((Y << 8) | U4 | V4);
 }
 //--------------------------------------------------------------------------------------------------
@@ -237,6 +240,58 @@ Image *Encoder::ConvertToFullColorImage(Image *srcImg, Clut *clut)
 			srcImg->format());
 	}
 	return (outImg);
+}
+//--------------------------------------------------------------------------------------------------
+// ConvertToYuvImage
+// Desc		: 24bitイメージを、YUVの24bitイメージに変換する。
+//			: 画素はYUV844に丸めた値（UVの下位4bitは0）。ピクセルは、Y,U,Vの順のバイト列 
+// Param	: 変換元イメージ（24bit、RGBまたはBGR） 
+// Return	: 変換後のイメージ 
+//--------------------------------------------------------------------------------------------------
+Image *Encoder::ConvertFullColorToYuvImage(Image *srcImg)
+{
+	if (srcImg->depth() <= 8) {
+		fprintf(stderr, "ConvertFullColorToYuvImage: src image is not full color.\n");
+		return (nullptr);
+	}
+
+	u32 pitch = srcImg->width() * 3;
+	u8 *buf = new u8[pitch * srcImg->height()];
+	bool isRgb = (srcImg->format() == IMAGE_FORMAT_RGB);
+ 
+	for (u32 y = 0; y < srcImg->height(); y++) {
+		u8 *src = srcImg->data() + (y * srcImg->pitch());
+		u8 *dest = buf + (y * pitch);
+		for (u32 x = 0; x < srcImg->width(); x++) {
+			u8 r, g, b;
+			if (isRgb) {
+				r = src[0];
+				g = src[1];
+				b = src[2];
+			}
+			else {
+				r = src[2];
+				g = src[1];
+				b = src[0];
+			}
+			u16 yuv = RGBToYUV16(((u32)r << 16) | ((u32)g << 8) | b);
+			dest[0] = (u8)((yuv >> 8) & 0xff);	// Y
+			dest[1] = (u8)(yuv & 0xf0);			// U
+			dest[2] = (u8)((yuv & 0x0f) << 4);	// V
+			src += 3;
+			dest += 3;
+		}
+	}
+
+	// YUV24イメージを生成 
+	Image *output = new Image(
+		buf,
+		pitch,
+		srcImg->width(),
+		srcImg->height(),
+		24,
+		IMAGE_FORMAT_YUV);
+	return (output);
 }
 //--------------------------------------------------------------------------------------------------
 // Make128x128PaddedImage

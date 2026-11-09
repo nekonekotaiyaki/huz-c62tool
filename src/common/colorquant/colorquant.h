@@ -7,6 +7,7 @@
 
 #include "common.h"
 #include <map>
+#include <vector>
 
 class ColorQuantizer {
 public:
@@ -14,15 +15,25 @@ public:
 	virtual ~ColorQuantizer();
 	s32 addPixels(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp);
 	s32 buildPalletes();
-	u8 *reduce(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, u8 target_bpp);
 	u16 *reduce16(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, u8 target_bpp);
 	u16 *makeClut(u8 target_bpp);
 	u32 *srcClut(u8 bpp);
 
 private:
-	static bool CompPixelCount(const std::pair<u32,u32> &a, const std::pair<u32,u32> &b);
+	typedef std::vector<std::pair<u32,u32> > ColorVec;	// 色、出現回数
+	s32 MedianCut(u32 *out, ColorVec &colors, s32 k);
+	s32 WidestAxis(const ColorVec &colors, s32 begin, s32 end, s32 *extent);
+	u32 AverageColor(const ColorVec &colors, s32 begin, s32 end);
+	static bool CompAxisY(const std::pair<u32, u32> &a, const std::pair<u32, u32> &b);
+	static bool CompAxisU(const std::pair<u32, u32> &a, const std::pair<u32, u32> &b);
+	static bool CompAxisV(const std::pair<u32, u32> &a, const std::pair<u32, u32> &b);
+	static bool CompPixelCount(const std::pair<u32, u32> &a, const std::pair<u32, u32> &b);
 
-	std::map<u32, u32>	mPixelBuff;
+	inline s32 AxisValue(u32 color, s32 axis) {
+		return ((color >> (axis * 8)) & 0xff);
+	}
+
+	std::map<u32, u32>	mPixelBuff;	// YUV844の色→出現回数 
 
 	u32	mClut9[1<<9];
 	u32	mClut8[1<<8];

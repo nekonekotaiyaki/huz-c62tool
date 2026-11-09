@@ -23,7 +23,7 @@ public:
 
 private:
 	u32 GetPow2(u32 n);
-	u32 *GenerateGradClut(u32 *inRGB, s32 Ibits, s32 Cbits);
+	u16 *GenerateGradClut(u32 *inYUV, s32 Ibits, s32 Cbits);
 	s32 OutputImage(u16 *img, u32 w, u32 h, const char *outputfile);
 	s32 OutputPacket(u16 *img, u32 w, u32 h, const char *outputfile);
 

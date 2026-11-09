@@ -24,6 +24,7 @@ protected:
 	u8 ClampU8(double value);
 	s32 OutputClut(Clut *clut, const char *outputfile);
 	Image *ConvertToFullColorImage(Image *srcImg, Clut *clut);
+	Image *ConvertFullColorToYuvImage(Image *srcImg);
 	Image *Make128x128PaddedImage(Image *srcImg);
 
 	s32	mType;

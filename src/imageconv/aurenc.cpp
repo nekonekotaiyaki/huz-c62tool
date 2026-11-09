@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
+#include <algorithm>
 
 
 //--------------------------------------------------------------------------------------------------
@@ -73,17 +74,21 @@ s32 AuroraEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 	case APIC_CMODE_I3C6: target_bpp = 6; break;
 	}
 
+	// YUVにしてから減色する 
+	Image *yuvImg = ConvertFullColorToYuvImage(image24);
+
 	// カラーモードに合わせて減色する 
 	ColorQuantizer cq;
-	cq.addPixels(image24->data(), image24->width(), image24->height(), image24->pitch(), 24);
+	cq.addPixels(yuvImg->data(), yuvImg->width(), yuvImg->height(), yuvImg->pitch(), 24);
 	cq.buildPalletes();
 	u16 *reducedImg = cq.reduce16(
-		image24->data(),
-		image24->width(),
-		image24->height(),
-		image24->pitch(),
+		yuvImg->data(),
+		yuvImg->width(),
+		yuvImg->height(),
+		yuvImg->pitch(),
 		24,
 		target_bpp);
+	delete yuvImg;
 
 	// 2のべき乗でコピーしなおし 
 	u16 *outImg = nullptr;
@@ -111,13 +116,13 @@ s32 AuroraEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 	if (mColorMode != APIC_CMODE_INDEX) {
 		s32 Ibits = 9 - target_bpp;
 		s32 Cbits = target_bpp;
-		u32 *inRGB = cq.srcClut(target_bpp);
-		u32 *outRGB = GenerateGradClut(inRGB, Ibits, Cbits);
-		outClut = new Clut((u8*)outRGB, 512, sizeof(u32), CLUT_FORMAT_BGR);
+		u32 *inYUV = cq.srcClut(target_bpp);
+		u16 *outYUV = GenerateGradClut(inYUV, Ibits, Cbits);
+		outClut = new Clut((u8*)outYUV, 512, sizeof(u16), CLUT_FORMAT_YUV);
 	}
 	else {
-		u32 *data = cq.srcClut(9);
-		outClut = new Clut((u8*)data, 512, sizeof(u32), CLUT_FORMAT_BGR);
+		u16 *yuv = cq.makeClut(9);	// YUV844
+		outClut = new Clut((u8*)yuv, 512, sizeof(u16), CLUT_FORMAT_YUV);
 	}
 
 	// CLUTを書き出す 
@@ -167,7 +172,7 @@ u32 AuroraEncoder::GetPow2(u32 n)
 //			: Cビット 
 // Return	: 512サイズのCLUT 
 //--------------------------------------------------------------------------------------------------
-u32 *AuroraEncoder::GenerateGradClut(u32 *inRGB, s32 Ibits, s32 Cbits)
+u16 *AuroraEncoder::GenerateGradClut(u32 *inYUV, s32 Ibits, s32 Cbits)
 {
 	// この関数ではI=0を黒、I=(1<<Ibits)-1を元の色としてパレットを作っている 
 	// パレットそのものがライティングカラーとなるため、元来はゲームによると思われる 
@@ -175,8 +180,9 @@ u32 *AuroraEncoder::GenerateGradClut(u32 *inRGB, s32 Ibits, s32 Cbits)
 	// C6273は平行光x2、環境光x1、鏡面反射光x1をIとして求めます。
 	// 白っぽくしたいならIの最大を白にします。 
 
-	u32 *outRGB = new u32[512];
-	memset(outRGB, 0, sizeof(u32) * 512);
+	// YUVは、RGBと線形の関係なので、黒（Y=0,U=V=128）との補間は、RGBで補間するのと同じ 
+	u16 *outYUV = new u16[512];
+	memset(outYUV, 0, sizeof(u16) * 512);
 
 	s32 iCount = 1 << Ibits;
 	s32 cCount = 1 << Cbits;
@@ -185,20 +191,24 @@ u32 *AuroraEncoder::GenerateGradClut(u32 *inRGB, s32 Ibits, s32 Cbits)
 	for (s32 I = 0; I < iCount; I++) {
 		// 黒（I=0）→元の色（I=iMax）の線形補間 
 		float t = (float)I / (float)iMax;
-		u32 *src = inRGB;
+		u32 *src = inYUV;
 		for (s32 C = 0; C < cCount; C++) {
-			u8 R = (u8)((*src >> 16) & 0xff);
-			u8 G = (u8)((*src >>  8) & 0xff);
-			u8 B = (u8)((*src >>  0) & 0xff);
-			u8 oR = (u8)(R * t + 0.5f);
-			u8 oG = (u8)(G * t + 0.5f);
-			u8 oB = (u8)(B * t + 0.5f);
+			float Y = (float)((*src >>  0) & 0xff);
+			float U = (float)((*src >>  8) & 0xff) - 128.0f;
+			float V = (float)((*src >> 16) & 0xff) - 128.0f;
+			u16 oY = (u16)(Y * t + 0.5f);
+			u16 oU = (u16)(U * t + 128.0f + 0.5f);
+			u16 oV = (u16)(V * t + 128.0f + 0.5f);
+
+			// 4bitに丸める。15で止める 
+			u16 oU4 = (u16)std::min((oU + 8) >> 4, 15);
+			u16 oV4 = (u16)std::min((oV + 8) >> 4, 15);
 			s32 idx = (I << Cbits) | C;
-			outRGB[idx] = ((u32)oR << 16) | ((u32)oG << 8) | ((u32)oB << 0);
+			outYUV[idx] = (u16)((oY << 8) | (oU4 << 4) | oV4);
 			src++;
 		}
 	}
-	return (outRGB);
+	return (outYUV);
 }
 //--------------------------------------------------------------------------------------------------
 // OutputImage
