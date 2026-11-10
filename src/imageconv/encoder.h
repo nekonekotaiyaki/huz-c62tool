@@ -26,6 +26,8 @@ protected:
 	Image *ConvertToFullColorImage(Image *srcImg, Clut *clut);
 	Image *ConvertFullColorToYuvImage(Image *srcImg);
 	Image *Make128x128PaddedImage(Image *srcImg);
+	u8 *MakeKeyColorMask(Image *srcImg, u32 w, u32 h);
+	void SetKeyColor(u16 *yuvClut, Image *srcImg, Clut *srcClut);
 
 	s32	mType;
 	bool	mIsOutputClut;

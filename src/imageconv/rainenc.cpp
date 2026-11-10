@@ -84,8 +84,15 @@ s32 RainbowEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 
 		// YUVにしてから減色する 
 		Image *yuvImg = ConvertFullColorToYuvImage(srcImg);
+		u8 *mask = MakeKeyColorMask(image, srcImg->width(), srcImg->height());
 		ColorQuantizer cq;
-		cq.addPixels(yuvImg->data(), yuvImg->width(), yuvImg->height(), yuvImg->pitch(), 24);
+		cq.addPixels(
+			yuvImg->data(),
+			yuvImg->width(),
+			yuvImg->height(),
+			yuvImg->pitch(),
+			24,
+			mask);
 		cq.buildPalletes();
 		u16 *reducedImg = cq.reduce16(
 			yuvImg->data(),
@@ -93,12 +100,19 @@ s32 RainbowEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 			yuvImg->height(),
 			yuvImg->pitch(),
 			24,
-			mTargetBpp);
+			mTargetBpp,
+			mask);
 		u32 reducedPitch = srcImg->width() * sizeof(u16);
+		delete[] mask;
 		delete yuvImg;
 
 		u32 n = 1 << mTargetBpp;
 		u16 *yuv = cq.makeClut(mTargetBpp);	// YUV844。Clutが所有する 
+
+		// 抜け色を保存する 
+		SetKeyColor(yuv, image, clut);
+
+		// エンコード 
 		Clut *newClut = new Clut((u8*)yuv, n, sizeof(u16), CLUT_FORMAT_YUV);
 		Image *newImg = new Image(
 			(u8*)reducedImg,

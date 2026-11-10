@@ -13,9 +13,9 @@ class ColorQuantizer {
 public:
 	ColorQuantizer();
 	virtual ~ColorQuantizer();
-	s32 addPixels(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp);
+	s32 addPixels(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, const u8 *mask=nullptr);
 	s32 buildPalletes();
-	u16 *reduce16(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, u8 target_bpp);
+	u16 *reduce16(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, u8 target_bpp, const u8 *mask=nullptr);
 	u16 *makeClut(u8 target_bpp);
 	u32 *srcClut(u8 bpp);
 

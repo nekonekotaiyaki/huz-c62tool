@@ -323,4 +323,66 @@ Image *Encoder::Make128x128PaddedImage(Image *srcImg)
 	Image *outImg = new Image(buf, pitch, w, h, srcImg->depth(), srcImg->format());
 	return (outImg);
 }
+//--------------------------------------------------------------------------------------------------
+// MakeKeyColorMask
+// Desc		: 抜け色のマスクを作る。拡張時の余白は抜け色扱い 
+// Param	: 元イメージ 
+//			: 出力イメージ幅 
+//			: 出力イメージ高さ  
+// Return	: マスク（1が抜け色）
+//			: nullptr=フルカラー 
+//--------------------------------------------------------------------------------------------------
+u8 *Encoder::MakeKeyColorMask(Image *srcImg, u32 w, u32 h)
+{
+	// インデックスカラーだけ 
+	if (srcImg->depth() > 8) {
+		return (nullptr);
+	}
+
+	// キーカラーのときは1、そうでないときは0
+	u8 *mask = new u8[w * h];
+	for (u32 y = 0; y < h; y++) {
+		for (u32 x = 0; x < w; x++) {
+			bool isKey = (x >= srcImg->width()) || (y >= srcImg->height());
+			if (!isKey) {
+				u8 *src = srcImg->data();
+				isKey = (src[(y * srcImg->pitch()) + x] == 0);
+			}
+			mask[(y * w) + x] = isKey ? 1 : 0;
+		}
+	}
+	return (mask);
+}
+//--------------------------------------------------------------------------------------------------
+// SetKeyColor
+// Desc		: 出力CLUTの0番に、元画像のインデックス0の色を入れる 
+//			: 0番は抜け色（透明）で、色は表示されない。元の絵を確認しやすくするために入れる 
+//			: 元がパレット画像でなければ何もしない（0番は黒のまま） 
+// Param	: 出力CLUT（YUV844。0番を書き換える） 
+//			: 元イメージ 
+//			: 元CLUT 
+// Return	: なし 
+//--------------------------------------------------------------------------------------------------
+void Encoder::SetKeyColor(u16 *yuvClut, Image *srcImg, Clut *srcClut)
+{
+	if ((srcImg->depth() > 8) || !srcClut) {
+		return;
+	}
+
+	u8 *data = srcClut->data();
+	u8 R, G, B;
+	u32 color;
+	if (srcClut->format() == CLUT_FORMAT_BGR) {
+		R = data[0];
+		G = data[1];
+		B = data[2];
+	}
+	else {
+		R = data[2];
+		G = data[1];
+		B = data[0];
+	}
+	color = ((u32)R << 16) | ((u32)G << 8) | B;
+	yuvClut[0] = RGBToYUV16(color);
+}
 

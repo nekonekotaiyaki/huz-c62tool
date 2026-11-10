@@ -70,13 +70,15 @@ s32 SupEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 
 		// YUVにしてから減色する 
 		Image *yuvImg = ConvertFullColorToYuvImage(padImg);
+		u8 *mask = MakeKeyColorMask(image, padImg->width(), padImg->height());
 		ColorQuantizer cq;
 		cq.addPixels(
 			yuvImg->data(),
 			yuvImg->width(),
 			yuvImg->height(),
 			yuvImg->pitch(),
-			24);
+			24,
+			mask);
 		cq.buildPalletes();
 		u16 *reducedImg = cq.reduce16(
 			yuvImg->data(),
@@ -84,8 +86,10 @@ s32 SupEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 			yuvImg->height(),
 			yuvImg->pitch(),
 			24,
-			mTargetBpp);
+			mTargetBpp,
+			mask);
 		u32 reducedPitch = padImg->width() * sizeof(u16);
+		delete[] mask;
 		delete yuvImg;
 
 		// CLUTを書き出す 
@@ -94,9 +98,12 @@ s32 SupEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 			// CLUTを取得 
 			s32 n = 1 << mTargetBpp;
 			u16 *yuv = cq.makeClut(mTargetBpp);	// YUV844。Clutが所有する
-			Clut *newClut = new Clut((u8*)yuv, n, sizeof(u16), CLUT_FORMAT_YUV);
+
+			// 抜け色を保存 
+			SetKeyColor(yuv, image, clut);
 
 			// 書き出し 
+			Clut *newClut = new Clut((u8*)yuv, n, sizeof(u16), CLUT_FORMAT_YUV);
 			s32 result = OutputClut(newClut, outputfile);
 			delete newClut;
 			if (result < 0) {

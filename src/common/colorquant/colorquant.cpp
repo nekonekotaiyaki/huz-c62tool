@@ -39,10 +39,11 @@ ColorQuantizer::~ColorQuantizer()
 //			: イメージ高さ  
 //			: イメージピッチ  
 //			: ビット深度 
+//			: 抜け色マスク 
 // Return	:  0=成功  
 //			: -1=失敗 
 //--------------------------------------------------------------------------------------------------
-s32 ColorQuantizer::addPixels(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp)
+s32 ColorQuantizer::addPixels(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, const u8 *mask)
 {
 	// ビットマップファイルを読み込み（24bitのみ）
 	if (bpp != 24) {
@@ -54,6 +55,13 @@ s32 ColorQuantizer::addPixels(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp)
 	for (s32 y = 0; y < h; y++) {
 		u8 *p = img + (y * pitch);
 		for (s32 x = 0; x < w; x++) {
+
+			// 抜け色は無視 
+			if (mask && mask[(y *  w) + x]) {
+				p += 3;
+				continue;
+			}
+
 			u8 py = p[0];
 			u8 pu = p[1];
 			u8 pv = p[2];
@@ -121,9 +129,11 @@ s32 ColorQuantizer::buildPalletes()
 //			: イメージピッチ   
 //			: イメージビット深度 
 //			: ターゲットビット深度（9bit-2bit）
+//			: 抜け色マスク 
 // Return	: 減色後のイメージ（NULLは失敗） 
 //--------------------------------------------------------------------------------------------------
-u16 *ColorQuantizer::reduce16(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, u8 target_bpp)
+u16 *ColorQuantizer::reduce16(
+	u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, u8 target_bpp, const u8 *mask)
 {
 	// パレットを取得 
 	u32 *clut = srcClut(target_bpp);
@@ -139,6 +149,15 @@ u16 *ColorQuantizer::reduce16(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, u8 targ
 		u8 *srcLine = img + (y * pitch);
 		u16 *destLine = outImg + (y * w);
 		for (s32 x = 0; x < w; x++) {
+
+			// 抜け色は0 
+			if (mask && mask[(y * w) + x]) {
+				*destLine = 0;
+				srcLine += 3;
+				destLine++;
+				continue;
+			}
+
 			u8 imgY = srcLine[0];
 			u8 imgU = srcLine[1];
 			u8 imgV = srcLine[2];

@@ -122,6 +122,7 @@ s32 AuroraEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 	}
 	else {
 		u16 *yuv = cq.makeClut(9);	// YUV844
+		SetKeyColor(yuv, image, clut);
 		outClut = new Clut((u8*)yuv, 512, sizeof(u16), CLUT_FORMAT_YUV);
 	}
 

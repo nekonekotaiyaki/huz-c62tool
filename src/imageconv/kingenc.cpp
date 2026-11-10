@@ -178,8 +178,15 @@ s32 KingEncoder::OutputIndexColor(const char *outputfile, Image *image, Clut *cl
 	{
 		// YUVにしてから減色する 
 		Image *yuvImg = ConvertFullColorToYuvImage(srcImg);
+		u8 *mask = MakeKeyColorMask(image, srcImg->width(), srcImg->height());
 		ColorQuantizer cq;
-		cq.addPixels(yuvImg->data(), yuvImg->width(), yuvImg->height(), yuvImg->pitch(), 24);
+		cq.addPixels(
+			yuvImg->data(),
+			yuvImg->width(),
+			yuvImg->height(),
+			yuvImg->pitch(),
+			24,
+			mask);
 		cq.buildPalletes();
 		u16 *reducedImg = cq.reduce16(
 			yuvImg->data(),
@@ -187,8 +194,10 @@ s32 KingEncoder::OutputIndexColor(const char *outputfile, Image *image, Clut *cl
 			yuvImg->height(),
 			yuvImg->pitch(),
 			24,
-			mTargetBpp);
+			mTargetBpp,
+			mask);
 		u32 reducedPitch = srcImg->width() * sizeof(u16);
+		delete[] mask;
 		delete yuvImg;
 
 		// CLUTを書き出す 
@@ -197,9 +206,12 @@ s32 KingEncoder::OutputIndexColor(const char *outputfile, Image *image, Clut *cl
 			// CLUTを取得 
 			u32 n = 1 << mTargetBpp;
 			u16 *yuv = cq.makeClut(mTargetBpp);	// YUV844。Clutが所有する 
-			Clut *newClut = new Clut((u8*)yuv, n, sizeof(u16), CLUT_FORMAT_YUV);
+
+			// 抜け色を保存 
+			SetKeyColor(yuv, image, clut);
 
 			// 書き出し 
+			Clut *newClut = new Clut((u8*)yuv, n, sizeof(u16), CLUT_FORMAT_YUV);
 			s32 result = OutputClut(newClut, outputfile);
 			delete newClut;
 			if (result < 0) {
@@ -469,6 +481,15 @@ void KingEncoder::PackFullColorTile(u16 **dest, Image *image, u32 index)
 				u8 v1 = (yuv1 & 0x0000ff) >>  0;
 				u8 u = (u0 + u1) >> 1;
 				u8 v = (v0 + v1) >> 1;
+
+				// Y=00Hは抜け色になるため1にする 
+				if (y0 == 0) {
+					y0 = 1;
+				}
+				if (y1 == 0) {
+					y1 = 1;
+				}
+
 				u16 hi = (y1 << 8) | y0;
 				u16 lo = (v << 8) | u;
 				memcpy(*dest, &hi, 2); (*dest)++;
@@ -482,6 +503,12 @@ void KingEncoder::PackFullColorTile(u16 **dest, Image *image, u32 index)
 			for (s32 x = 0; x < 8; x++) {
 				u32 pixel = BGRToRGB(image->getCharacterPixel(index, x, y));
 				u16 yuv = RGBToYUV16(pixel);
+
+				// Y=00hは抜け色になるため1にする 
+				if ((yuv & 0xff00) == 0) {
+					yuv |= 0x0100;
+				}
+
 				u16 swaped = ((yuv & 0xff00) >> 8) | ((yuv & 0x00ff) << 8);
 				memcpy(*dest, &swaped, sizeof(u16));
 				(*dest)++;
