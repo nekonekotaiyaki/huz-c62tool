@@ -140,10 +140,10 @@ s32 KingDecoder::DecodeDotImage(u8 *imageTop, u8 *clutTop, u8 bpp)
 	case 24:
 		for (s32 y = 0; y < mHeight; y++) {
 			for (s32 x = 0; x < mWidth; x += 2) {
-				u8 u = (src[0] & 0xff00) >> 8;
-				u8 v = (src[0] & 0x00ff) >> 0;
-				u8 y1 = (src[1] & 0xff00) >> 8;
-				u8 y0 = (src[1] & 0x00ff) >> 0;
+				u8 u = (src[1] & 0xff00) >> 8;
+				u8 v = (src[1] & 0x00ff) >> 0;
+				u8 y0 = (src[0] & 0xff00) >> 8;
+				u8 y1 = (src[0] & 0x00ff) >> 0;
 				u32 rgb0 = YUV24ToRGB((y0 << 16) | (u << 8) | v);
 				u32 rgb1 = YUV24ToRGB((y1 << 16) | (u << 8) | v);
 				WritePixel(rgb0, x+0, y);
@@ -155,9 +155,9 @@ s32 KingDecoder::DecodeDotImage(u8 *imageTop, u8 *clutTop, u8 bpp)
 	case 16:
 		for (s32 y = 0; y < mHeight; y++) {
 			for (s32 x = 0; x < mWidth; x++) {
-				u8 y0 = (*src & 0x00ff) >> 0;
-				u8 u0 = (*src & 0x0f00) >> 8;
-				u8 v0 = (*src & 0xf000) >> 12;
+				u8 y0 = (*src & 0xff00) >> 8;
+				u8 u0 = (*src & 0x00f0) >> 4;
+				u8 v0 = (*src & 0x000f) >> 0;
 				u32 rgb = YUV16ToRGB((y0 << 8) | (u0 << 4) | v0);
 				WritePixel(rgb, x, y);
 				src++;
@@ -167,9 +167,8 @@ s32 KingDecoder::DecodeDotImage(u8 *imageTop, u8 *clutTop, u8 bpp)
 	case 8:
 		for (s32 y = 0; y < mHeight; y++) {
 			for (s32 x = 0; x < mWidth; x += 2) {
-				u8 *p = (u8*)src;
 				for (s32 i = 0; i < 2; i++) {
-					u8 index = p[i] & 0xff;
+					u8 index = (*src >> (8 - i * 8)) & 0xff;
 					u32 rgb = YUV16ToRGB(clut[index]);
 					WritePixel(rgb, x+i, y);
 				}
@@ -180,14 +179,9 @@ s32 KingDecoder::DecodeDotImage(u8 *imageTop, u8 *clutTop, u8 bpp)
 	case 4:
 		for (s32 y = 0; y < mHeight; y++) {
 			for (s32 x = 0; x < mWidth; x += 4) {
-				u8 *p = (u8*)src;
-				u8 index[4];
-				index[0] = (p[0] >> 4) & 0xf;
-				index[1] = (p[0] >> 0) & 0xf;
-				index[2] = (p[1] >> 4) & 0xf;
-				index[3] = (p[1] >> 0) & 0xf;
 				for (s32 i = 0; i < 4; i++) {
-					u32 rgb = YUV16ToRGB(clut[index[i]]);
+					u8 index = (*src >> (12 - i * 4)) & 0xf;
+					u32 rgb = YUV16ToRGB(clut[index]);
 					WritePixel(rgb, x+i, y);
 				}
 				src++;
@@ -197,18 +191,9 @@ s32 KingDecoder::DecodeDotImage(u8 *imageTop, u8 *clutTop, u8 bpp)
 	case 2:
 		for (s32 y = 0; y < mHeight; y++) {
 			for (s32 x = 0; x < mWidth; x += 8) {
-				u8 *p = (u8*)src;
-				u8 idx[8];
-				idx[0] = (p[0] >> 6) & 0x3;
-				idx[1] = (p[0] >> 4) & 0x3;
-				idx[2] = (p[0] >> 2) & 0x3;
-				idx[3] = (p[0] >> 0) & 0x3;
-				idx[4] = (p[1] >> 6) & 0x3;
-				idx[5] = (p[1] >> 4) & 0x3;
-				idx[6] = (p[1] >> 2) & 0x3;
-				idx[7] = (p[1] >> 0) & 0x3;
 				for (s32 i = 0; i < 8; i++) {
-					u32 rgb = YUV16ToRGB(clut[idx[i]]);
+					u8 index = (*src >> (14 - i * 2)) & 0x3;
+					u32 rgb = YUV16ToRGB(clut[index]);
 					WritePixel(rgb, x+i, y);
 				}
 				src++;

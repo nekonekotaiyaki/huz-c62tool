@@ -543,8 +543,8 @@ Image *KingEncoder::PackIndexColorBitmap(Image *image)
 				u8 p5 = src[5] & 0x3;
 				u8 p6 = src[6] & 0x3;
 				u8 p7 = src[7] & 0x3;
-				u8 hi = (p4 << 6) | (p5 << 4) | (p6 << 2) | p7;
-				u8 lo = (p0 << 6) | (p1 << 4) | (p2 << 2) | p3;
+				u8 lo = (p4 << 6) | (p5 << 4) | (p6 << 2) | p7;
+				u8 hi = (p0 << 6) | (p1 << 4) | (p2 << 2) | p3;
 				u16 packed = (hi << 8) | lo;
 				memcpy(dest, &packed, sizeof(u16));
 				src += 8;
@@ -560,7 +560,7 @@ Image *KingEncoder::PackIndexColorBitmap(Image *image)
 				u8 p1 = src[1] & 0xf;
 				u8 p2 = src[2] & 0xf;
 				u8 p3 = src[3] & 0xf;
-				u16 packed = (p2 << 12) | (p3 << 8) | (p0 << 4) | p1;
+				u16 packed = (p0 << 12) | (p1 << 8) | (p2 << 4) | p3;
 				memcpy(dest, &packed, sizeof(u16));
 				src += 4;
 				dest++;
@@ -573,7 +573,7 @@ Image *KingEncoder::PackIndexColorBitmap(Image *image)
 			for (u32 x = 0; x < image->width(); x += 2) {
 				u8 p0 = src[0] & 0xff;
 				u8 p1 = src[1] & 0xff;
-				u16 packed = (p1 << 8) | p0;
+				u16 packed = (p0 << 8) | p1;
 				memcpy(dest, &packed, sizeof(u16));
 				src += 2;
 				dest++;
@@ -625,8 +625,8 @@ Image *KingEncoder::PackFullColorBitmap(Image *image)
 				u8 v1 = (yuv1 & 0x0000ff) >>  0;
 				u8 u = (u0 + u1) >> 1;
 				u8 v = (v0 + v1) >> 1;
-				dest[0] = (v << 8) | u;
-				dest[1] = (y1 << 8) | y0;
+				dest[0] = (y0 << 8) | y1;
+				dest[1] = (u << 8) | v;
 				dest += 2;
 				src += 6;
 			}
@@ -641,8 +641,7 @@ Image *KingEncoder::PackFullColorBitmap(Image *image)
 				u8 g = src[1];
 				u8 r = src[2];
 				u16 yuv = RGBToYUV16((r << 16) | (g << 8) | b);
-				u16 swaped = ((yuv & 0xff00) >> 8) | ((yuv & 0x00ff) << 8);
-				memcpy(dest, &swaped, sizeof(u16));
+				memcpy(dest, &yuv, sizeof(u16));
 				dest++;
 				src += 3;
 			}
