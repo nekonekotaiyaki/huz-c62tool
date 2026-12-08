@@ -469,8 +469,8 @@ void KingEncoder::PackFullColorTile(u16 **dest, Image *image, u32 index)
 		// 16Mカラー 2dot = 32bit [Y0][Y1][U][V]
 		for (s32 y = 0; y < 8; y++) {
 			for (s32 x = 0; x < 8; x += 2) {
-				u32 p0 = BGRToRGB(image->getCharacterPixel(index, x+0, y));
-				u32 p1 = BGRToRGB(image->getCharacterPixel(index, x+1, y));
+				u32 p0 = image->getCharacterPixel(index, x+0, y);
+				u32 p1 = image->getCharacterPixel(index, x+1, y);
 				u32 yuv0 = RGBToYUV24(p0);
 				u32 yuv1 = RGBToYUV24(p1);
 				u8 y0 = (yuv0 & 0xff0000) >> 16;
@@ -490,8 +490,8 @@ void KingEncoder::PackFullColorTile(u16 **dest, Image *image, u32 index)
 					y1 = 1;
 				}
 
-				u16 hi = (y1 << 8) | y0;
-				u16 lo = (v << 8) | u;
+				u16 hi = (y0 << 8) | y1;
+				u16 lo = (u << 8) | v;
 				memcpy(*dest, &hi, 2); (*dest)++;
 				memcpy(*dest, &lo, 2); (*dest)++;
 			}
@@ -501,7 +501,7 @@ void KingEncoder::PackFullColorTile(u16 **dest, Image *image, u32 index)
 		// 64Kカラー 1dot = 16bit [U4V4][Y8]
 		for (s32 y = 0; y < 8; y++) {
 			for (s32 x = 0; x < 8; x++) {
-				u32 pixel = BGRToRGB(image->getCharacterPixel(index, x, y));
+				u32 pixel = image->getCharacterPixel(index, x, y);
 				u16 yuv = RGBToYUV16(pixel);
 
 				// Y=00hは抜け色になるため1にする 
@@ -509,8 +509,7 @@ void KingEncoder::PackFullColorTile(u16 **dest, Image *image, u32 index)
 					yuv |= 0x0100;
 				}
 
-				u16 swaped = ((yuv & 0xff00) >> 8) | ((yuv & 0x00ff) << 8);
-				memcpy(*dest, &swaped, sizeof(u16));
+				memcpy(*dest, &yuv, sizeof(u16));
 				(*dest)++;
 			}
 		}

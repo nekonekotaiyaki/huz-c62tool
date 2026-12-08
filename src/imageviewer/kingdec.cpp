@@ -264,10 +264,10 @@ void KingDecoder::DecodeTile(u16 *tile, u16 *clut, u8 bpp, s32 txTop, s32 tyTop)
 		for (s32 i = 0; i < 32; i++) {
 			u16 hi = tile[i * 2 + 0];
 			u16 lo = tile[i * 2 + 1];
-			u8 y0 = (hi & 0x00ff) >> 0;
-			u8 y1 = (hi & 0xff00) >> 8;
-			u8 u = (lo & 0x00ff) >> 0;
-			u8 v = (lo & 0xff00) >> 8;
+			u8 y0 = (hi & 0xff00) >> 8;
+			u8 y1 = (hi & 0x00ff) >> 0;
+			u8 u = (lo & 0xff00) >> 8;
+			u8 v = (lo & 0x00ff) >> 0;
 			u32 p0 = YUV24ToRGB((y0 << 16) | (u << 8) | v);
 			u32 p1 = YUV24ToRGB((y1 << 16) | (u << 8) | v);
 			s32 cx0 = txTop + (i * 2 + 0) % 8;
@@ -281,9 +281,9 @@ void KingDecoder::DecodeTile(u16 *tile, u16 *clut, u8 bpp, s32 txTop, s32 tyTop)
 	case 16:
 		// UVY = 16bit = 1ピクセル 
 		for (s32 i = 0; i < 64; i++) {
-			u8 u = (tile[i] & 0xf000) >> 12;
-			u8 v = (tile[i] & 0x0f00) >> 8;
-			u8 y = (tile[i] & 0x00ff) >> 0;
+			u8 y = (tile[i] & 0xff00) >> 8;
+			u8 u = (tile[i] & 0x00f0) >> 4;
+			u8 v = (tile[i] & 0x000f) >> 0;
 			u32 p = YUV16ToRGB((y << 8) | (u << 4) | v);
 			s32 cx = txTop + i % 8;
 			s32 cy = tyTop + i / 8;

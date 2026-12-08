@@ -373,14 +373,14 @@ void Encoder::SetKeyColor(u16 *yuvClut, Image *srcImg, Clut *srcClut)
 	u8 R, G, B;
 	u32 color;
 	if (srcClut->format() == CLUT_FORMAT_BGR) {
-		R = data[0];
-		G = data[1];
-		B = data[2];
-	}
-	else {
 		R = data[2];
 		G = data[1];
 		B = data[0];
+	}
+	else {
+		R = data[0];
+		G = data[1];
+		B = data[2];
 	}
 	color = ((u32)R << 16) | ((u32)G << 8) | B;
 	yuvClut[0] = RGBToYUV16(color);
