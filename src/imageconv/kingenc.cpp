@@ -498,7 +498,7 @@ void KingEncoder::PackFullColorTile(u16 **dest, Image *image, u32 index)
 		}
 	}
 	else {
-		// 64Kカラー 1dot = 16bit [U4V4][Y8]
+		// 64Kカラー 1dot = 16bit [Y8][U4V4]
 		for (s32 y = 0; y < 8; y++) {
 			for (s32 x = 0; x < 8; x++) {
 				u32 pixel = image->getCharacterPixel(index, x, y);
@@ -632,7 +632,7 @@ Image *KingEncoder::PackFullColorBitmap(Image *image)
 		}
 	}
 	else {
-		// 64Kカラー 1dot = 16bit [U4V4][Y8]
+		// 64Kカラー 1dot = 16bit [Y8][U4V4]
 		for (u32 y = 0; y < image->height(); y++) {
 			u8 *src = image->data() + (y * image->pitch());
 			for (u32 x = 0; x < image->width(); x++) {

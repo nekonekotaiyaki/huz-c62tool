@@ -279,7 +279,7 @@ void KingDecoder::DecodeTile(u16 *tile, u16 *clut, u8 bpp, s32 txTop, s32 tyTop)
 		}
 		break;
 	case 16:
-		// UVY = 16bit = 1ピクセル 
+		// YUV = 16bit = 1ピクセル 
 		for (s32 i = 0; i < 64; i++) {
 			u8 y = (tile[i] & 0xff00) >> 8;
 			u8 u = (tile[i] & 0x00f0) >> 4;
