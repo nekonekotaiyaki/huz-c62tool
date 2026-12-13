@@ -1,0 +1,26 @@
+C01 : 基準 audio→data
+C02 : data→audio（先頭がデータ）
+C03 : audio→data→audio
+C04 : audio→audio
+C05 : data→data
+C06 : data→audio→data
+C07 : audio→data→data
+C08 : 単一のオーディオ
+C09 : 単一のデータ
+C10 : オーディオ内の index 1,2
+C11 : データ内の index 1,2
+C12 : オーディオに index 0 を指定
+C13 : データに index 0 を指定
+C14 : $len（実サイズより小さい／大きい）
+C15 : 1 トラックに複数ファイル（audio）
+C16 : mode=0
+C17 : mode=2
+C18 : mode=2 form=1
+C19 : mode=2 form=2
+C20 : データ内でモード変更 1→2
+C21 : 2 文字ドライブ名、大文字小文字
+C22 : サイズ 0 のファイル
+C23 : audio→audio→data→audio（トラック数 4）
+C24 : [data] の定義順が [tracks] と逆
+C25 : 同じトラックを 2 回並べる
+C26 : 存在しないファイル（エラー確認）

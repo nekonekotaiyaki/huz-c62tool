@@ -4,6 +4,7 @@
 add_subdirectory(common)
 add_subdirectory(audioconv)
 add_subdirectory(imageconv)
+add_subdirectory(cdmake)
 add_subdirectory(movieconv)
 add_subdirectory(imageviewer)
 

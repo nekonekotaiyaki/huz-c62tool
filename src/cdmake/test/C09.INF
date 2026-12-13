@@ -1,0 +1,9 @@
+[drives]
+	A=.\DATA\
+	XY=.\DATA\
+[tracks]
+	t1
+
+[data.t1]
+mode=1
+	A:D1.BIN

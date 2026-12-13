@@ -7,6 +7,7 @@ c62emu 用のユーティリティツール群です。
 - `imageconv` — 画像変換ツール
 - `audioconv` — 音声変換ツール
 - `movieconv` — 動画変換ツール(ffmpegが必要、下記参照)
+- `cdmake` — CD Emulator用のCDEファイル作成ツール(CDEM.INF → CDEM.CDE。入手できた資料から復元)
 - `imageviewer` — 画像/音声ビューア(SDL2 + DirectX11)
 
 ## ビルド要件
@@ -32,7 +33,7 @@ pacman -S mingw-w64-ucrt-x86_64-libsamplerate
 
 - ダウンロード: https://ffmpeg.org/download.html
 
-その他のツール(`imageconv`, `audioconv`, `imageviewer`)はffmpegを必要としません。
+その他のツール(`imageconv`, `audioconv`, `cdmake`, `imageviewer`)はffmpegを必要としません。
 
 ## ビルド方法
 

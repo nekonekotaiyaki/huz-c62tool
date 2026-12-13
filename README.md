@@ -7,6 +7,7 @@ This repository builds the following executables:
 - `imageconv` — image conversion tool
 - `audioconv` — audio conversion tool
 - `movieconv` — movie conversion tool (requires ffmpeg, see below)
+- `cdmake` — CD Emulator (CDEM.INF → CDEM.CDE) builder, restored from the available documents
 - `imageviewer` — image/audio viewer (SDL2 + DirectX11)
 
 ## Build Requirements
@@ -36,7 +37,7 @@ and make sure `ffmpeg` is available on your `PATH`.
 
 - Download: https://ffmpeg.org/download.html
 
-Other tools (`imageconv`, `audioconv`, `imageviewer`) do not require
+Other tools (`imageconv`, `audioconv`, `cdmake`, `imageviewer`) do not require
 ffmpeg.
 
 ## Building

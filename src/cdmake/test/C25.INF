@@ -1,0 +1,10 @@
+[drives]
+	A=.\DATA\
+	XY=.\DATA\
+[tracks]
+	t1
+	t1
+
+[data.t1]
+mode=audio
+	A:A1.PCM
