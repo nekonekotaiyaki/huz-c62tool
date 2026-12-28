@@ -289,7 +289,7 @@ void Exporter::RLEBlock::addLine(s32 raster, u32 *codes, u32 num)
 	// 
 	// ※アンパックモード 
 	//  上記フォーマットの連続数のビットに0を設定した場合、
-	//  次の1byteが連続数となる。連続数が0xffのとき、続くバイトは0x00 
+	//  次の1byteが「連続数 - 1」となる。0xff（256）のとき、続くバイトは0x00 
 	// 
 
 	s32 bpp = numBits();
@@ -312,13 +312,10 @@ void Exporter::RLEBlock::addLine(s32 raster, u32 *codes, u32 num)
 			// 連続数を0に設定 
 			mRasterBuffer[raster].push_back((u8)((code & codeMask) << bppShift));
 
-			// 256のときは後ろに0 
+			// 書くのは「連続数 - 1」。0xffの後ろには0 
+			mRasterBuffer[raster].push_back((u8)(count - 1));
 			if (count > 0xff) {
-				mRasterBuffer[raster].push_back(0xff);
 				mRasterBuffer[raster].push_back(0x00);
-			}
-			else {
-				mRasterBuffer[raster].push_back((u8)count);
 			}
 		}
 		else {
@@ -340,18 +337,21 @@ void Exporter::RLEBlock::buildData()
 	// 2byteアライメント 
 	u32 aligned_size = ALIGN(mBufferSize, 2);
 
-	// ダミー 
-	aligned_size += 2;
+	// ダミー2byteと、ターミネーションブロック6byte。
+	// KINGの先読みが次の転送の先頭で送られるため、DCTと同じく0を置く 
+	aligned_size += 2 + 6;
 
 	// バッファサイズ分確保 
 	// ヘッダサイズをここで足し込む  
 	mBuffer.resize(aligned_size + 4);
 
-	// ブロックヘッダ 
-	u16 kr_head = 0xff00 | mType;
+	// ブロックヘッダ。DCTと同じく、上位バイトから書く。
+	// 実機で表示できたデータは「FF F3 00 B2」の並びで、サイズにはターミネーションブロックも含まれていた 
 	u32 offset = 0;
-	memcpy(mBuffer.data() + offset, &kr_head, 2); offset += 2;
-	memcpy(mBuffer.data() + offset, &aligned_size, 2); offset += 2;
+	mBuffer[offset++] = 0xff;
+	mBuffer[offset++] = (u8)mType;
+	mBuffer[offset++] = (u8)(aligned_size >> 8);
+	mBuffer[offset++] = (u8)aligned_size;
 
 	// イメージデータコピー 
 	for (s32 i = 0; i < 16; i++) {
