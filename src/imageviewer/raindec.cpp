@@ -369,68 +369,61 @@ u8 *RainbowDecoder::DecodeRLE(u8 *addr, u8 kr_block_num, s32 *format)
 	u8 *kr_addr = addr;
 	for (s32 i = 0; i < (s32)kr_block_num; i++) {
 		u32 *block = (u32*)(decodedData + (i * BLOCK_SIZE));
-		u16 *kr_head = (u16*)kr_addr;
-		s32 size = 0;
 
-		// ブロックヘッダのチェック 
-		if (((kr_head[0] & 0xff00) >> 8) == 0xff) {
-			s32 fmt_type = kr_head[0] & 0x3;
+		// ブロックヘッダのチェック。「FF、種類、サイズ上位、サイズ下位」の順 
+		if ((kr_addr[0] == 0xff) && ((kr_addr[1] & 0xfc) == 0xf0)) {
+			s32 fmt_type = kr_addr[1] & 0x3;
 			s32 bpp = (4 + fmt_type);
 			s32 bit_shift = 4 - fmt_type;
 			s32 count_mask = (1 << bit_shift) - 1;
 			s32 code_mask = ((1 << bpp) - 1) << bit_shift;
-			s32 block_size = (u32)kr_head[1];
+			s32 block_size = (kr_addr[2] << 8) | kr_addr[3];
 			s32 check = 0;
+			u8 *block_end = kr_addr + 4 + block_size;
 
 			// フォーマットを保存しておく 
 			if (*format < 0) {
-				*format = kr_head[0] & 0xff;
+				*format = kr_addr[1];
 			}
 
 			// コピー 
 			kr_addr += 4;
-			while (block_size > 0) {
+			while ((kr_addr < block_end) && (check < (256*16))) {
 				u8 code = (kr_addr[0] & code_mask) >> bit_shift;
 				u16 count = (kr_addr[0] & count_mask);
 
-				// 連続数が0のときはアンパックモード 
+				// 連続数が0のときはアンパックモード。次のbyteが「連続数 - 1」
 				if (count == 0) {
-					count = kr_addr[1];
+					count = kr_addr[1] + 1;
 					kr_addr += 2;
-					block_size -= 2;
 
-					// 255のときは後ろに0x00があるので飛ばす 
-					if (count == 0xff) {
+					// 0xffのときは後ろに0x00があるので飛ばす 
+					if (count == 256) {
 						kr_addr++;
-						block_size--;
-						count++;
 					}
-					check += count;
 				}
 				else {
 					kr_addr++;
-					block_size--;
-					check += count;
 				}
+
+				// ブロックからはみ出さないようにする 
+				if (count > ((256*16) - check)) {
+					count = (256*16) - check;
+				}
+				check += count;
 
 				// コピー 
 				for (s32 j = 0; j < (s32)count; j++) {
 					*block = code;
 					block++;
 				}
-
-				// ブロックあたりのピクセル数を満たしたらあとはダミーのはず 
-				if (check >= (256*16)) {
-					while (*kr_addr == 0x00) {
-						kr_addr++;
-						block_size--;
-					}
-				}
 			}
 
+			// 残りは、ダミーとターミネーションブロック 
+			kr_addr = block_end;
 		}
 		else {
-			fprintf(stderr, "%02x: invalid file type.\n", kr_head[0]);
+			fprintf(stderr, "%02x%02x: invalid file type.\n", kr_addr[0], kr_addr[1]);
 			delete[] decodedData;
 			return (NULL);
 		}
@@ -533,82 +526,12 @@ s32 RainbowDecoder::DecodeAndTransRLE(
 	s32 frame, u8 *imageTop, u8 *clutTop, s32 clutNum, u8 kr_block_num)
 {
 	const u32 BLOCK_SIZE = sizeof(u32) * 256 * 16;
-	const u32 DATA_SIZE = kr_block_num * BLOCK_SIZE;
-	s32 format = -1;
-	u8 *decodedData = new u8[DATA_SIZE];
-	
-	// 0クリア 
-	memset(decodedData, 0, DATA_SIZE);
+	s32 format;
 
 	// デコード 
-	u8 *kr_addr = imageTop;
-	for (s32 i = 0; i < (s32)kr_block_num; i++) {
-		u32 *block = (u32*)(decodedData + (i * BLOCK_SIZE));
-		u16 *kr_head = (u16*)kr_addr;
-		s32 size = 0;
-
-		// ブロックヘッダのチェック 
-		if (((kr_head[0] & 0xff00) >> 8) == 0xff) {
-			s32 fmt_type = kr_head[0] & 0x3;
-			s32 bpp = (4 + fmt_type);
-			s32 bit_shift = 4 - fmt_type;
-			s32 count_mask = (1 << bit_shift) - 1;
-			s32 code_mask = ((1 << bpp) - 1) << bit_shift;
-			s32 block_size = (u32)kr_head[1];
-			s32 check = 0;
-
-			// フォーマットを保存しておく 
-			if (format < 0) {
-				format = kr_head[0] & 0xff;
-			}
-
-			// コピー 
-			kr_addr += 4;
-			while (block_size > 0) {
-				u8 code = (kr_addr[0] & code_mask) >> bit_shift;
-				u16 count = (kr_addr[0] & count_mask);
-
-				// 連続数が0のときはアンパックモード 
-				if (count == 0) {
-					count = kr_addr[1];
-					kr_addr += 2;
-					block_size -= 2;
-
-					// 255のときは後ろに0x00があるので飛ばす 
-					if (count == 0xff) {
-						kr_addr++;
-						block_size--;
-						count++;
-					}
-					check += count;
-				}
-				else {
-					kr_addr++;
-					block_size--;
-					check += count;
-				}
-
-				// コピー 
-				for (s32 j = 0; j < (s32)count; j++) {
-					*block = code;
-					block++;
-				}
-
-				// ブロックあたりのピクセル数を満たしたらあとはダミーのはず 
-				if (check >= (256*16)) {
-					while (*kr_addr == 0x00) {
-						kr_addr++;
-						block_size--;
-					}
-				}
-			}
-
-		}
-		else {
-			fprintf(stderr, "%02x: invalid file type.\n", kr_head[0]);
-			delete[] decodedData;
-			return (-1);
-		}
+	u8 *decodedData = DecodeRLE(imageTop, kr_block_num, &format);
+	if (!decodedData) {
+		return (-1);
 	}
 
 	// 何ビット？ 
