@@ -22,6 +22,9 @@
 #define	FIXED_TO_F(val)		((float)(val) / (float)FIXED_ONE)
 #define	FIXED_TO_I(val)		((s32)((val) >> FIXED_SHIFT))
 
+// 無音のときのPCM値（12bit、0-4095）
+#define	ADP_PCM_CENTER		(0x800)
+
 // ADPCM 12bit化後のボリューム範囲 
 static const s32 ADP_MinPcmVal = 0;
 static const s32 ADP_MaxPcmVal = FIXED_FROM_F(4095.875f);
@@ -75,10 +78,10 @@ static inline s16 DecodeInternal(ADP_STATE* state, u8 adp_val)
         adp_val, FIXED_TO_I(dt), FIXED_TO_I(state->pcm_val), state->scale_lv);
 	*/
 
-	s32 val_12bit = FIXED_TO_I(state->pcm_val);	// 0-4095
-	s32 output = (val_12bit - 0x200) << 3;		// 無音(512)を0に、8倍スケール 
-	output = CUTOFF(output, -64, 64);			// 微小振動ノイズを除去
-	output = CLAMP(output, -32768, 32767);		// 16bitクリップ 
+	s32 val_12bit = FIXED_TO_I(state->pcm_val);		// 0-4095
+	s32 output = (val_12bit - ADP_PCM_CENTER) * 16;	// 無音を0に、12bitから16bitへ 
+	output = CUTOFF(output, -64, 64);				// 微小振動ノイズを除去
+	output = CLAMP(output, -32768, 32767);			// 16bitクリップ 
 	return ((s16)output);	
 }
 
@@ -91,10 +94,12 @@ static inline s16 DecodeInternal(ADP_STATE* state, u8 adp_val)
 void ADP_Reset(ADP_STATE *state)
 {
 	// リセット解除後の演算は、この値より始まります。
-	// PCM値 [P(N)] 200H
+	// PCM値 [P(N)] 800H（12BITとしたときの値。範囲は000H-FFFH）
 	// スケール値 [S(N)] 16
 	// スケールレベル [S'(N)] 0
-	state->pcm_val = FIXED_FROM_I(0x200);
+	// マニュアルのソフトリセットの説明には200Hとあるが、「PCM値算出上の制限」の初期値は800H。
+	// 200Hは、10BITで数えた真ん中（800H>>2）と考えられる 
+	state->pcm_val = FIXED_FROM_I(ADP_PCM_CENTER);
 	state->scale_val = FIXED_FROM_I(16);
 	state->scale_lv = 0;
 }
@@ -109,16 +114,9 @@ u8 ADP_Encode(ADP_STATE *state, const s16 input)
 {
 	// 取り出し 
 	// 正の値で処理するためにオフセットする 
-#if 1
-	// 中心を0x200とおいて計算する 
-	s32 sample = (input >> 3) + 0x200;
+	// 16bit → 12bit（-32768～+32767 → 0-4095）
+	s32 sample = (input >> 4) + ADP_PCM_CENTER;
 	sample = CLAMP(sample, 0, 4095);
-#else
-	// 16bit → 12bit
-	s32 sample_16bit = (int)input + 32768;	// -32768～+32767 → 0?65535
-	s32 sample_12bit = sample_16bit >> 4;	// 0-65535 → 0-4095
-	s32 sample = CLAMP(sample_12bit, 0, 4095);
-#endif
 
 	// エンコード 
 	u8 adp_val = 0;
