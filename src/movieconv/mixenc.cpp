@@ -399,6 +399,43 @@ u8 MixEncoder::ConvertAdpType(u16 sample_rate)
 	return (0);
 }
 //--------------------------------------------------------------------------------------------------
+// GetSampleRate
+// Desc		: MIXのadp_typeからサンプリングレートを求める 
+// Param	: MIXのadp_type 
+// Return	: サンプリングレート 
+//--------------------------------------------------------------------------------------------------
+u32 MixEncoder::GetSampleRate(u8 adp_type)
+{
+	u32 rate = (adp_type & MIX_ADP_LINE_262) ? 31440 : 31560;
+	switch (adp_type & 0x7) {
+	case MIX_ADP_SAMPLE_RATE_16kHz: return (rate / 2);
+	case MIX_ADP_SAMPLE_RATE_8kHz:	return (rate / 4);
+	case MIX_ADP_SAMPLE_RATE_4kHz:	return (rate / 8);
+	}
+	return (rate);
+}
+//--------------------------------------------------------------------------------------------------
+// AppendAdp
+// Desc		: ADPCMデータを追加する。データが足りないところは、無音で埋める 
+// Param	: 追加先 
+//			: ADPデータの先頭ポインタ 
+//			: ADPデータのサイズ 
+//			: 読み込み位置 
+//			: 追加するサイズ 
+// Return	: なし 
+//--------------------------------------------------------------------------------------------------
+void MixEncoder::AppendAdp(std::vector<u8> *buff, const u8 *adp, u32 adp_size, u32 ofs, u32 size)
+{
+	u32 rest = (ofs < adp_size) ? (adp_size - ofs) : 0;
+	u32 copy = (size < rest) ? size : rest;
+	if (copy > 0) {
+		buff->insert(buff->end(), adp + ofs, adp + ofs + copy);
+	}
+
+	// 80H は +1、-1 の順。レベルを変えずに止まる 
+	buff->insert(buff->end(), size - copy, 0x80);
+}
+//--------------------------------------------------------------------------------------------------
 // EncodeAndOuutput
 // Desc		: エンコードと出力を行う 
 // Param	: 出力ファイル名 
@@ -436,8 +473,12 @@ s32 MixEncoder::EncodeAndOutput(
 
 	bool hasAdpcm = (adpL != nullptr);
 	u8 channels = (adpL && adpR) ? 2 : 1;
-	u32 adp_per_frame = ALIGN(adp_data_size / rmpv_param->frame_count, 2);
-	u32 adp_ofs = 0;
+	u32 adp_ofs = 0;	// 出力した音声のバイト数（１チャンネルあたり） 
+
+	// フレームごとの音声の量は、音声の長さではなく、サンプリングレートとフレームレートで決める。
+	// 少ないと、再生が読み込みを追い越して、リングバッファの古い音が鳴る 
+	u32 adp_rate = GetSampleRate(adp_type);
+	u32 adp_div = rmpv_param->frame_rate * 2;	// 1バイトに2サンプル 
 
 	// データを取得 
 	std::vector<MIX_FRAME_HEADER> mixHeads;
@@ -464,13 +505,11 @@ s32 MixEncoder::EncodeAndOutput(
 		// 音声 
 		if (hasAdpcm) {
 
-			u32 adp_trans_size = adp_per_frame;
-
-			// オーバーフローチェック 
-			bool ov = (adp_ofs + adp_trans_size) > adp_data_size;
-			if (ov) {
-				adp_trans_size = adp_data_size - adp_ofs;
-			}
+			// このフレームの終わりまでに必要な量。割り切れないぶんは、次のフレームに回す。
+			// KRAMに読み込む単位が16bitなので、2バイトに切り上げる 
+			u32 adp_end = ((u32)(i + 1) * adp_rate + adp_div - 1) / adp_div;
+			adp_end = ALIGN(adp_end, 2);
+			u32 adp_trans_size = adp_end - adp_ofs;
 
 			// モノラルは左としてヘッダとデータを追加   
 			frame_head.type = MIX_AdL;
@@ -478,10 +517,7 @@ s32 MixEncoder::EncodeAndOutput(
 			mixHeads.push_back(frame_head);
 
 			// データを追加 
-			mixData.insert(
-				mixData.end(),
-				adpL + adp_ofs,
-				adpL + adp_ofs + adp_trans_size);
+			AppendAdp(&mixData, adpL, adp_data_size, adp_ofs, adp_trans_size);
 
 			// ステレオの時 
 			if (channels == 2) {
@@ -492,10 +528,7 @@ s32 MixEncoder::EncodeAndOutput(
 				mixHeads.push_back(frame_head);
 
 				// データを追加 
-				mixData.insert(
-					mixData.end(),
-					adpR + adp_ofs,
-					adpR + adp_ofs + adp_trans_size);
+				AppendAdp(&mixData, adpR, adp_data_size, adp_ofs, adp_trans_size);
 			}
 
 			// 更新 
@@ -505,7 +538,7 @@ s32 MixEncoder::EncodeAndOutput(
 
 	// 終端子 
 	u32 mix_head_size = sizeof(MIX_FILE_HEADER);	// ファイルヘッダを含む！ 
-	u32 mix_data_size = rmpv_param->data_size + (adp_data_size * channels);
+	u32 mix_data_size = (u32)mixData.size();
 	{
 		// ADPCMの停止 
 		if (hasAdpcm) {
