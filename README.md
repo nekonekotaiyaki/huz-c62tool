@@ -50,6 +50,23 @@ cmake --build . --config Release
 
 Executables are output to the `bin/` directory.
 
+### Making a bootable CD (cdmake)
+
+`cdmake --regist REGIST.BIN` writes the registration block. Put it at the head
+of the data track, followed by the information block (`INFO.BIN`) and the
+program.
+
+```ini
+[data.track2]
+mode = 1
+	info:regist.bin
+	prog:info.bin
+	prog:program.bin
+```
+
+The contents are original to this project and free to use. The BIOS ROM of
+huz-c62env boots only CDs that contain it.
+
 ### Linking notes
 
 - All executables are statically linked (`-static -static-libgcc

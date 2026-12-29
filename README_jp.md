@@ -45,6 +45,20 @@ cmake --build . --config Release
 
 実行ファイルは`bin/`ディレクトリに出力されます。
 
+### 起動できるCDを作る(cdmake)
+
+`cdmake --regist REGIST.BIN`で、登録ブロックを作れます。データトラックの先頭に、登録ブロック、インフォメーションブロック(`INFO.BIN`)、プログラムの順に置きます。
+
+```ini
+[data.track2]
+mode = 1
+	info:regist.bin
+	prog:info.bin
+	prog:program.bin
+```
+
+登録ブロックの中身はこのプロジェクト独自のもので、自由に使えます。huz-c62envのBIOSのROMは、これが入ったCDだけを起動します。
+
 ### リンクに関する補足
 
 - 全ての実行ファイルは静的リンク(`-static -static-libgcc -static-libstdc++`)されているため、実行時にMSYS2/mingwのランタイムDLLは不要です。

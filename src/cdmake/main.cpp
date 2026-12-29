@@ -5,6 +5,7 @@
 #include "common.h"
 #include "cdeinf.h"
 #include "cdelayout.h"
+#include "cderegist.h"
 #include "cdewriter.h"
 #include <stdio.h>
 #include <string.h>
@@ -30,12 +31,13 @@ int main(int argc, char *argv[])
 	struct arg_str *outfile = arg_str0("o", NULL, "<file>", "output CDE file (default: CDEM.CDE next to the input)");
 	struct arg_str *stampArg = arg_str0(NULL, "stamp", "<YYYY-MM-DD HH:MM:SS>", "build time to write (default: now)");
 	struct arg_file *tocfile = arg_file0(NULL, "toc", "<CDEM.CDE>", "print the layout of a CDE file (like EMTOC) and exit");
+	struct arg_file *regfile = arg_file0(NULL, "regist", "<REGIST.BIN>", "write the registration block and exit");
 	struct arg_lit *list = arg_lit0("l", "list", "print the layout after building (same format as EMTOC)");
 	struct arg_lit *msf = arg_lit0("m", "msf", "print the layout in MSF (with --list)");
 	struct arg_lit *help = arg_lit0("h", "help", "show this help");
 	struct arg_file *infile = arg_file0(NULL, NULL, "<CDEM.INF>", "input INF file");
 	struct arg_end *end = arg_end(10);
-	void *argtable[] = { outfile, stampArg, tocfile, list, msf, help, infile, end };
+	void *argtable[] = { outfile, stampArg, tocfile, regfile, list, msf, help, infile, end };
 
 	s32 nerrors = arg_parse(argc, argv, argtable);
 	if (help->count > 0) {
@@ -84,6 +86,22 @@ int main(int argc, char *argv[])
 			fprintf(stderr, "Warning: %s\n", warn.c_str());
 		}
 		return (0);
+	}
+
+	// --regist: 登録ブロックを書くだけ 
+	if (regfile->count > 0) {
+		std::vector<u8> bin;
+		CdeRegistBuild(&bin);
+		FILE *rf = fopen(regfile->filename[0], "wb");
+		bool ok = (rf != NULL) && (fwrite(&bin[0], bin.size(), 1, rf) == 1);
+		if (rf && (fclose(rf) != 0)) {
+			ok = false;
+		}
+		if (!ok) {
+			fprintf(stderr, "cannot write %s\n", regfile->filename[0]);
+		}
+		arg_freetable(argtable, sizeof(argtable)/sizeof(argtable[0]));
+		return (ok ? 0 : -1);
 	}
 	if (infile->count == 0) {
 		fprintf(stderr, "no input file. Try 'cdmake --help' for more information.\n");
