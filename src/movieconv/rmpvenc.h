@@ -27,8 +27,16 @@ public:
 	s32 flush();
 
 private:
+	// フレームの、ファイルバッファ内の位置 
+	struct FRAME {
+		u32	offset;
+		u32	size;
+	};
+
+	s32 FindFrame(const u8 *data, u32 size);
+
 	std::string	mOutputFile;
-	std::vector<u32> mFrames;
+	std::vector<FRAME> mFrames;
 	u8	*mFileBuff;
 	u32	mFileBuffPos;
 	u8	mFrameRate;

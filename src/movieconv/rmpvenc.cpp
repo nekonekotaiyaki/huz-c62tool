@@ -5,6 +5,7 @@
 #include "rmpvenc.h"
 #include "c62img.h"
 #include <stdio.h>
+#include <string.h>
 
 // ファイルバッファサイズ（CDROMサイズ） 
 #define	FILE_BUFF_SIZE		(640 * 1024 * 1024)		// 640MB
@@ -52,7 +53,7 @@ RmpvEncoder::~RmpvEncoder()
 //--------------------------------------------------------------------------------------------------
 // addImage
 // Desc		: イメージファイルを登録する 
-//			: ヘッダ検証とサイズ取得のみ行い、データ本体は読まない 
+//			: 同じ中身のフレームがすでにあれば、データは増やさずに、その位置を使う 
 // Param	: RPICファイル 
 // Return	:  0=成功 
 //			: -1=失敗 
@@ -100,13 +101,40 @@ s32 RmpvEncoder::addImage(const char *rpicfile)
 	// ファイル閉じる 
 	fclose(fp);
 
+	// 同じ絵があれば、それを使う 
+	s32 same = FindFrame(pointer, (u32)dataSize);
+	if (same >= 0) {
+		FRAME frame = mFrames[same];
+		mFrames.push_back(frame);
+		return (0);
+	}
+
 	// 追加 
-	mFrames.push_back((u32)dataSize);
+	FRAME frame = { mFileBuffPos, (u32)dataSize };
+	mFrames.push_back(frame);
 
 	// 更新 
 	mFileBuffPos += dataSize;
 
 	return (0);
+}
+//--------------------------------------------------------------------------------------------------
+// FindFrame
+// Desc		: 同じ中身のフレームを探す 
+// Param	: データ 
+//			: データサイズ 
+// Return	: 0以上=フレーム番号 
+//			: -1=ない 
+//--------------------------------------------------------------------------------------------------
+s32 RmpvEncoder::FindFrame(const u8 *data, u32 size)
+{
+	// 同じ絵は続くことが多いので、新しいほうから探す 
+	for (s32 i = (s32)mFrames.size() - 1; i >= 0; i--) {
+		if ((mFrames[i].size == size) && !memcmp(mFileBuff + mFrames[i].offset, data, size)) {
+			return (i);
+		}
+	}
+	return (-1);
 }
 //--------------------------------------------------------------------------------------------------
 // flush
@@ -134,7 +162,7 @@ s32 RmpvEncoder::flush()
 	// 全フレームを出力する。長さは、秒の倍数でなくてもいい 
 	s32 frame_count = (s32)mFrames.size();
 
-	// オフセットテーブル作成(サイズだけで計算できる。データ本体は持たない) 
+	// オフセットテーブル作成(同じ絵のフレームは、同じ位置を指す) 
 	struct RMPV_OFFSET {
 		u32	offset;
 		u32	size;
@@ -143,16 +171,12 @@ s32 RmpvEncoder::flush()
 	offsetTable.reserve(frame_count);
 
 	u32 dataTop = sizeof(C62IMAGEHEADER) + (sizeof(RMPV_OFFSET) * frame_count);
-	u32 dataOffset = 0;
-	u32 dataSize = 0;
 	for (s32 i = 0; i < frame_count; i++) {
 		RMPV_OFFSET data = {
-			dataTop + dataOffset,
-			mFrames[i],
+			dataTop + mFrames[i].offset,
+			mFrames[i].size,
 		};
 		offsetTable.push_back(data);
-		dataOffset += data.size;
-		dataSize += data.size;
 	}
 
 	// ファイルヘッダ 
@@ -174,7 +198,7 @@ s32 RmpvEncoder::flush()
 	param->kr_block_num = mBlockNum;
 	param->frame_rate = mFrameRate;
 	param->frame_count = (u16)frame_count;
-	param->data_size = dataSize;
+	param->data_size = mFileBuffPos;
 
 	// 出力ファイルを開く 
 	FILE *fp = fopen(mOutputFile.c_str(), "wb");
