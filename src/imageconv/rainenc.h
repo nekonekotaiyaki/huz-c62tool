@@ -10,6 +10,8 @@
 #include "rpic_dct.h"
 #include "rpic_exporter.h"
 
+class ColorQuantizer;
+
 class RainbowEncoder : public Encoder {
 public:
 	RainbowEncoder(s32 type, bool outputClut);
@@ -17,6 +19,8 @@ public:
 	virtual s32 exec(Image *image, Clut *clut, const char *outputfile) override;
 	void initDCT(bool useNRL, u32 rgbNRL, u8 qc, float gamma);
 	void initRLE(u32 bpp);
+	s32 addCommonColors(Image *image, Clut *clut);
+	s32 buildCommonClut(const char *outputfile);
 
 private:
 	s32 EncodeDCT(const char *outputfile, Image *image);
@@ -27,6 +31,7 @@ private:
 
 	RPIC::Exporter	*mExporter;
 	RPIC::Dct		*mDct;
+	ColorQuantizer	*mCommonQuant;	// 全イメージで共有するパレット（nullptr=イメージごとに作る）
 	u32				mNRLColor;
 	u32				mTargetBpp;
 	bool			mIsUseNRL;

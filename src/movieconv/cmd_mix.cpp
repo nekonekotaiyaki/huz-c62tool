@@ -26,7 +26,7 @@ extern "C" {
 int cmd_mix(int argc, char *argv[], const char *appName, const char *version)
 {
 	struct arg_int *bpp = arg_int0(
-		NULL, "bpp", "<24|7|6|5|4>", "image bit per pixel (default: 24)");
+		NULL, "bpp", "<24|7|6|5|4>", "24=dct, 7-4=rle with clut (default: 24)");
 	struct arg_int *frame = arg_int0(
 		NULL, "frame", "<30|20|15|12|10|6|5|4|3|2|1>", "frame rate (default: 15)");
 	struct arg_int *sample = arg_int0(
@@ -34,7 +34,7 @@ int cmd_mix(int argc, char *argv[], const char *appName, const char *version)
 	struct arg_int *line = arg_int0(
 		NULL, "line", "<263|262>", "video line num (default: 263)");
 	struct arg_int *qc = arg_int0(
-		NULL, "qc", "<0-15|-1>", "-1 DCT quantum coefficient, for auto (default: -1)");
+		NULL, "qc", "<0-15|-1>", "DCT quantum coefficient, -1 for auto (default: -1), bpp=24 only");
 	struct arg_str *outfile = arg_str0(
 		"o", NULL, "<file>", "output filename (without extension)");
 	struct arg_str *infile = arg_str1(

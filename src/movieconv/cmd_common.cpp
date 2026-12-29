@@ -3,10 +3,10 @@
 // Desc		: コマンド処理共通 
 //--------------------------------------------------------------------------------------------------
 #include "cmd_common.h"
+#include "c62img.h"
 #include "mediautility.h"
 #include "wavreader/wavreader.h"
 #include "bmpscaler.h"
-//#include "bmpcolorquant.h"
 #include "rmpvenc.h"
 #include <stdio.h>
 #include <vector>
@@ -16,7 +16,7 @@
 // RmpvFlushProgressCallback
 // Desc		: RmpvEncoder::flush()の進捗通知コールバック 
 // Param	: 現在のフレーム番号(0-based) 
-//			: 対象フレーム数(端数切り捨て後) 
+//			: 対象フレーム数 
 // Return	: なし 
 //--------------------------------------------------------------------------------------------------
 static void RmpvFlushProgressCallback(s32 current, s32 total)
@@ -42,7 +42,11 @@ static bool RmpvProcessCallback(void *param)
 	s32 numFiles = *(s32*)param;
 
 	if (!nul.findFiles(files, "frames", "*.rpic")) {
-		return (true);
+
+		// まだ1枚もない（パレットを作っている間など） 
+		fprintf(stdout, "\rconvert to RPIC...0%%\x1b[K");
+		fflush(stdout);
+		return (false);
 	}
 
 	if (files.size() < (u32)numFiles) {
@@ -57,6 +61,37 @@ static bool RmpvProcessCallback(void *param)
 	return (true);
 }
 
+//--------------------------------------------------------------------------------------------------
+// CopyClut
+// Desc		: clutファイルを写す 
+// Param	: 元のファイル名 
+//			: 出力ファイル名 
+// Return	:  0=成功 
+//			: -1=失敗 
+//--------------------------------------------------------------------------------------------------
+static s32 CopyClut(const char *src, const char *dest)
+{
+	FILE *in = fopen(src, "rb");
+	if (!in) {
+		return (-1);
+	}
+
+	// ヘッダと、最大512色 
+	u8 buff[sizeof(C62IMAGEHEADER) + (512 * 2)];
+	size_t size = fread(buff, 1, sizeof(buff), in);
+	fclose(in);
+	if (size <= sizeof(C62IMAGEHEADER)) {
+		return (-1);
+	}
+
+	FILE *out = fopen(dest, "wb");
+	if (!out) {
+		return (-1);
+	}
+	size_t written = fwrite(buff, 1, size, out);
+	fclose(out);
+	return ((written == size) ? 0 : -1);
+}
 //--------------------------------------------------------------------------------------------------
 // ExtractAudioToAdp
 // Desc		: 動画から音声を取り出し、audioconv adp経由でadpファイルを生成する 
@@ -134,11 +169,12 @@ s32 ExtractAudioToAdp(
 
 //--------------------------------------------------------------------------------------------------
 // ExtractVideoToRmpv
-// Desc		: 動画からbmp連番を取り出し、imageconv c6271 dct経由でrmpvファイルを生成する 
+// Desc		: 動画からbmp連番を取り出し、imageconv c6271 経由でrmpvファイルを生成する 
+//			: 24bppはdct、7-4bppはrle（パレットは動画全体で1つ） 
 // Param	: 入力動画ファイル 
 //			: bit per pixel(24/7/6/5/4) 
 //			: フレームレート(60の約数、30以下) 
-//			: 量子化レベル(0-15) 
+//			: 量子化レベル(0-15。-1=auto。dctのときだけ使う) 
 //			: 出力rmpvファイル名(拡張子込み) 
 //			: clutベース名(拡張子なし。bpp!=24のとき clutBase+".clut" を出力。空文字なら出力しない) 
 //			: 幅を受け取るポインタ 
@@ -246,13 +282,21 @@ s32 ExtractVideoToRmpv(
 		fflush(stdout);
 	}
 
-	// bmp -> rpic のコンバート(imageconv c6271 dct)
+	// bmp -> rpic のコンバート(imageconv c6271 dct / rle)
 	// 進捗はRmpvProcessCallback内で表示されている 
 	{
 		MediaUtility imageconv = MediaUtility("imageconv");
 		imageconv.addParameter("c6271");
-		imageconv.addParameter("dct");
-		imageconv.addParameter("--qc=%d", qc);
+		if (bpp == 24) {
+			imageconv.addParameter("dct");
+			imageconv.addParameter("--qc=%d", qc);
+		}
+		else {
+			// clutはframesに出しておいて、あとで出力先へ写す 
+			imageconv.addParameter("rle");
+			imageconv.addParameter("--bpp=%d", bpp);
+			imageconv.addParameter("--common-clut=frames/movie");
+		}
 		imageconv.addParameter("@FRAMEFILES");
 
 		const s32 numFiles = (s32)files.size();
@@ -264,6 +308,16 @@ s32 ExtractVideoToRmpv(
 		}
 
 		imageconv.deleteFile("FRAMEFILES");
+
+		// clutを出力する 
+		if ((bpp != 24) && !clutBase.empty()) {
+			std::string outClut = clutBase + ".clut";
+			if (CopyClut("frames/movie.clut", outClut.c_str()) < 0) {
+				imageconv.deleteDirectory("frames");
+				fprintf(stderr, "cannot output clut file: %s\n", outClut.c_str());
+				return (-1);
+			}
+		}
 	}
 
 	// rmpvを出力する 

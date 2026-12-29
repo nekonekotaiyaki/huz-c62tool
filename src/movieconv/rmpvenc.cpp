@@ -131,9 +131,8 @@ s32 RmpvEncoder::flush()
 		return (-1);
 	}
 
-	// 時間 
-	s32 duration = (s32)mFrames.size() / mFrameRate;
-	s32 frame_count = duration * mFrameRate;
+	// 全フレームを出力する。長さは、秒の倍数でなくてもいい 
+	s32 frame_count = (s32)mFrames.size();
 
 	// オフセットテーブル作成(サイズだけで計算できる。データ本体は持たない) 
 	struct RMPV_OFFSET {

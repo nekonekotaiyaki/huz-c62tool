@@ -23,6 +23,7 @@ RainbowEncoder::RainbowEncoder(s32 type, bool outputClut)
 {
 	mExporter = new RPIC::Exporter();
 	mDct = nullptr;
+	mCommonQuant = nullptr;
 }
 //--------------------------------------------------------------------------------------------------
 // ~RainbowEncoder
@@ -35,6 +36,9 @@ RainbowEncoder::~RainbowEncoder()
 	delete mExporter;
 	if (mDct) {
 		delete mDct;
+	}
+	if (mCommonQuant) {
+		delete mCommonQuant;
 	}
 }
 //--------------------------------------------------------------------------------------------------
@@ -85,16 +89,22 @@ s32 RainbowEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 		// YUVにしてから減色する 
 		Image *yuvImg = ConvertFullColorToYuvImage(srcImg);
 		u8 *mask = MakeKeyColorMask(image, srcImg->width(), srcImg->height());
-		ColorQuantizer cq;
-		cq.addPixels(
-			yuvImg->data(),
-			yuvImg->width(),
-			yuvImg->height(),
-			yuvImg->pitch(),
-			24,
-			mask);
-		cq.buildPalletes();
-		u16 *reducedImg = cq.reduce16(
+		ColorQuantizer ownQuant;
+		ColorQuantizer *cq = mCommonQuant;
+		if (!cq) {
+
+			// このイメージだけのパレットを作る 
+			cq = &ownQuant;
+			cq->addPixels(
+				yuvImg->data(),
+				yuvImg->width(),
+				yuvImg->height(),
+				yuvImg->pitch(),
+				24,
+				mask);
+			cq->buildPalletes();
+		}
+		u16 *reducedImg = cq->reduce16(
 			yuvImg->data(),
 			yuvImg->width(),
 			yuvImg->height(),
@@ -107,10 +117,12 @@ s32 RainbowEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 		delete yuvImg;
 
 		u32 n = 1 << mTargetBpp;
-		u16 *yuv = cq.makeClut(mTargetBpp);	// YUV844。Clutが所有する 
+		u16 *yuv = cq->makeClut(mTargetBpp);	// YUV844。Clutが所有する 
 
-		// 抜け色を保存する 
-		SetKeyColor(yuv, image, clut);
+		// 抜け色を保存する。パレットを共有するときは、イメージごとに変えられない 
+		if (!mCommonQuant) {
+			SetKeyColor(yuv, image, clut);
+		}
 
 		// エンコード 
 		Clut *newClut = new Clut((u8*)yuv, n, sizeof(u16), CLUT_FORMAT_YUV);
@@ -165,6 +177,57 @@ void RainbowEncoder::initDCT(bool useNRL, u32 rgbNRL, u8 qc, float gamma)
 void RainbowEncoder::initRLE(u32 bpp)
 {
 	mTargetBpp = bpp;
+}
+//--------------------------------------------------------------------------------------------------
+// addCommonColors
+// Desc		: 全イメージで共有するパレットのために、色を集める。execの前に、全イメージぶん呼ぶ 
+// Param	: 入力イメージ 
+//			: 入力CLUT 
+// Return	:  0=成功 
+//			: -1=失敗 
+//--------------------------------------------------------------------------------------------------
+s32 RainbowEncoder::addCommonColors(Image *image, Clut *clut)
+{
+	if (!mCommonQuant) {
+		mCommonQuant = new ColorQuantizer();
+	}
+
+	// YUVにしてから集める 
+	Image *srcImg = ConvertToFullColorImage(image, clut);
+	Image *yuvImg = ConvertFullColorToYuvImage(srcImg);
+	u8 *mask = MakeKeyColorMask(image, srcImg->width(), srcImg->height());
+	s32 result = mCommonQuant->addPixels(
+		yuvImg->data(),
+		yuvImg->width(),
+		yuvImg->height(),
+		yuvImg->pitch(),
+		24,
+		mask);
+	delete[] mask;
+	delete yuvImg;
+	delete srcImg;
+	return (result);
+}
+//--------------------------------------------------------------------------------------------------
+// buildCommonClut
+// Desc		: 集めた色から、全イメージで共有するパレットを作って出力する 
+// Param	: 出力ファイル名（ベース名） 
+// Return	:  0=成功 
+//			: -1=失敗 
+//--------------------------------------------------------------------------------------------------
+s32 RainbowEncoder::buildCommonClut(const char *outputfile)
+{
+	if (!mCommonQuant || (mCommonQuant->buildPalletes() < 0)) {
+		return (-1);
+	}
+
+	// YUV844。Clutが所有する 
+	u16 *yuv = mCommonQuant->makeClut(mTargetBpp);
+	if (!yuv) {
+		return (-1);
+	}
+	Clut clut((u8*)yuv, 1 << mTargetBpp, sizeof(u16), CLUT_FORMAT_YUV);
+	return (OutputClut(&clut, outputfile));
 }
 
 //--------------------------------------------------------------------------------------------------

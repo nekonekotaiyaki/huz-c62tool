@@ -189,13 +189,15 @@ bool MediaUtility::executeCommandAsync(
 	HANDLE h = CreateThread(nullptr, 0, ThreadFunc, &data, 0, nullptr);
 
     // コールバックで進捗確認
-	while (data.result >= 0) {
-		Sleep(interval);
+	// 失敗して先に終わることもあるので、スレッドの終わりも見る 
+	bool finished = false;
+	while (!finished) {
+		finished = (WaitForSingleObject(h, interval) == WAIT_OBJECT_0);
 		bool result = intervalCallback(intervalParam);
 		if (result) {
 			break;
 		}
-    }
+	}
 
 	// スレッド終了待ち
 	WaitForSingleObject(h, INFINITE);
