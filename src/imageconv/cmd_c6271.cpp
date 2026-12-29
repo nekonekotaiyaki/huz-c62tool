@@ -135,11 +135,13 @@ int cmd_c6271_rle(int argc, char *argv[])
 {
 	struct arg_int *bpp = arg_int0(NULL, "bpp", "<4|5|6|7>", "bits per pixel (default: 4)");
 	struct arg_lit *clut = arg_lit0(NULL, "clut",	"output clut file");
+	struct arg_str *common = arg_str0(
+		NULL, "common-clut", "<file>", "share one clut among all images, output filename (without extension)");
 	struct arg_str *outfile = arg_str0("o", NULL, "<file>", "output filename (without extension)");
 	struct arg_str *infiles = arg_strn(NULL, NULL, "<file>", 1, MAXFILES, "input bmp files");
 	struct arg_lit *help = arg_lit0("h", "help", "show this help");
 	struct arg_end *end = arg_end(10);
-	void *argtable[] = { bpp, clut, outfile, infiles, help, end };
+	void *argtable[] = { bpp, clut, common, outfile, infiles, help, end };
 
 	bpp->ival[0] = 4;
 
@@ -166,7 +168,9 @@ int cmd_c6271_rle(int argc, char *argv[])
 		return (-1);
 	}
 
-	bool outputClut = (clut->count > 0);
+	// パレットを共有するときは、イメージごとのclutは出さない 
+	bool useCommon = (common->count > 0);
+	bool outputClut = (clut->count > 0) && !useCommon;
 
 	std::vector<std::string> inputs;
 	std::vector<std::string> outputs;
@@ -182,6 +186,31 @@ int cmd_c6271_rle(int argc, char *argv[])
 	s32 err = 0;
 	RainbowEncoder enc(C62IMG_TYPE_RPIC, outputClut);
 	enc.initRLE(bpp->ival[0]);
+
+	// 全イメージから色を集めて、共有するパレットを作る 
+	if (useCommon) {
+		for (s32 i = 0; i < (s32)inputs.size(); i++) {
+			Image *image = nullptr;
+			Clut  *clut_data = nullptr;
+			if (LoadBmp(inputs[i].c_str(), &image, &clut_data) < 0) {
+				err++;
+				continue;
+			}
+			if (enc.addCommonColors(image, clut_data) < 0) {
+				err++;
+			}
+			delete image;
+			if (clut_data) {
+				delete clut_data;
+			}
+		}
+		if ((err > 0) || (enc.buildCommonClut(common->sval[0]) < 0)) {
+			fprintf(stderr, "c6271 rle: cannot make common clut.\n");
+			arg_freetable(argtable, sizeof(argtable)/sizeof(argtable[0]));
+			return (-1);
+		}
+	}
+
 	for (s32 i = 0; i < (s32)inputs.size(); i++) {
 		Image *image = nullptr;
 		Clut  *clut_data = nullptr;

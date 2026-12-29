@@ -47,10 +47,11 @@ static void PrintUsage()
 	printf("  movieconv adp  [--sample=N] [--line=N] [-o file] input\n");
 	printf("\n");
 	printf("  note: audio channels (mono/stereo) are auto-detected from the source movie.\n");
+	printf("  note: --bpp=24 is dct, --bpp=7..4 is rle. rle outputs a .clut file too.\n");
 	printf("\n");
 	printf("COMMANDs:\n");
 	printf("  mix   video + audio combined into a single .mix file\n");
-	printf("  rmpv  video only, output as .rmpv (HuC6271 rainbow dct)\n");
+	printf("  rmpv  video only, output as .rmpv (HuC6271 rainbow)\n");
 	printf("  adp   audio only, output as .adp (HuC6230 adpcm, via audioconv)\n");
 	printf("\n");
 	printf("Common options:\n");

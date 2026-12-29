@@ -577,8 +577,8 @@ s32 RainbowDecoder::DecodeAndTransRLE(
 				// 32bitにしてイメージにコピー 
 				// YUV844 -> YUV888
 				u8 Y = (yuv16 & 0xff00) >> 8;
-				u8 U = (yuv16 & 0x00f0) >> 4;
-				u8 V = (yuv16 & 0x000f) >> 0;
+				u8 U = (yuv16 & 0x00f0);
+				u8 V = (yuv16 & 0x000f) << 4;
 				u32 yuv32 = (Y << 16) | (U << 8) | V;
 				memcpy(dest, &yuv32, 4);
 				dest += 4;

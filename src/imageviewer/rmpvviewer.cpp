@@ -167,6 +167,12 @@ s32 RmpvViewer::show()
 	RMPV_PARAM *rmpv_param = (RMPV_PARAM*)&rmpv_header->parameter[0];
 	RMPV_OFFSET *rmpv_ofs = (RMPV_OFFSET*)(mFileData + sizeof(C62IMAGEHEADER));
 
+	// RLEはclutがないと表示できない 
+	if ((rmpv_header->bpp <= 8) && !mClut) {
+		fprintf(stderr, "this file needs clut.\n");
+		return (-1);
+	}
+
 	// イメージ用ヘッダを作っておく 
 	C62IMAGEHEADER rpicHeader = {
 		C62IMG_TYPE_RPIC,
@@ -233,8 +239,8 @@ s32 RmpvViewer::show()
 					mFrameNo = frame;
 
 					// イメージをシェーダーに転送する 
-					u8 *data = mFileData + rmpv_ofs->offset;
-					rpicHeader.size = rmpv_ofs->size;
+					u8 *data = mFileData + rmpv_ofs[frame].offset;
+					rpicHeader.size = (u16)rmpv_ofs[frame].size;
 					TransImage(&rpicHeader, data);
 
 					// 描画 
@@ -316,7 +322,7 @@ void RmpvViewer::RenderFrame()
 //--------------------------------------------------------------------------------------------------
 void RmpvViewer::TransImage(C62IMAGEHEADER *header, u8 *data)
 {
-	u8 imgBuffer[64 * 1024];
+	u8 imgBuffer[sizeof(C62IMAGEHEADER) + (64 * 1024)];
 	u8 *p = imgBuffer;
 
 	// ヘッダ 

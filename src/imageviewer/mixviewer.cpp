@@ -121,6 +121,13 @@ MixViewer::~MixViewer()
 //--------------------------------------------------------------------------------------------------
 s32 MixViewer::show()
 {
+	// RLEはclutがないと表示できない 
+	MIX_FILE_HEADER *mixHead = (MIX_FILE_HEADER*)mFileData;
+	if ((mixHead->type == MIX_TYPE_RLE) && !mClut) {
+		fprintf(stderr, "this file needs clut.\n");
+		return (-1);
+	}
+
 	// 初期化 
 	s32 result = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO);
 	if (result < 0) {
