@@ -72,10 +72,8 @@ huz-c62env boots only CDs that contain it.
 - All executables are statically linked (`-static -static-libgcc
   -static-libstdc++`), so no MSYS2/mingw runtime DLLs are required at
   runtime.
-- `imageviewer` dynamically links SDL2. **`SDL2.dll` must be placed
-  alongside the executable** (already copied into `bin/` as part of
-  the build in this repository's setup).
-- `libsamplerate` and `argtable3` are statically linked.
+- `SDL2`, `libsamplerate` and `argtable3` are also statically linked, so
+  no DLLs need to be placed alongside the executables.
 - DirectX11 headers and import libraries (required to build
   `imageviewer`) are provided by the `mingw-w64-ucrt-x86_64-toolchain`
   package — no separate install needed, but the toolchain package is

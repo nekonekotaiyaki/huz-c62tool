@@ -62,8 +62,7 @@ mode = 1
 ### リンクに関する補足
 
 - 全ての実行ファイルは静的リンク(`-static -static-libgcc -static-libstdc++`)されているため、実行時にMSYS2/mingwのランタイムDLLは不要です。
-- `imageviewer`はSDL2を動的リンクしています。**`SDL2.dll`を実行ファイルと同じ場所に置く必要があります**(このリポジトリのビルド設定では`bin/`に既にコピーされます)。
-- `libsamplerate`と`argtable3`は静的リンクされています。
+- `SDL2`、`libsamplerate`、`argtable3`も静的リンクされています。DLLを一緒に置く必要はありません。
 - DirectX11のヘッダとimportライブラリ(`imageviewer`のビルドに必須)は`mingw-w64-ucrt-x86_64-toolchain`パッケージに含まれています。別途インストールは不要ですが、この`toolchain`パッケージは単なるコンパイラ導入用ではなく、`imageviewer`の**コンパイルに必須の依存**である点に注意してください。
 
 ## ライセンス

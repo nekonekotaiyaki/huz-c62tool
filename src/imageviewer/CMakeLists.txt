@@ -89,7 +89,7 @@ target_include_directories(imageviewer PRIVATE
 )
 
 target_link_libraries(imageviewer PRIVATE
-	SDL2::SDL2
+	SDL2::SDL2-static
 	samplerate
 	compute
 	huffman
