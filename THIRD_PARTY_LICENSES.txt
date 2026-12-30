@@ -54,8 +54,7 @@ THE POSSIBILITY OF SUCH DAMAGE.
 Library: SDL2
 Website: https://www.libsdl.org/
 License: zlib License
-Usage: Dynamically linked (imageviewer). SDL2.dll is redistributed
-       alongside the executable.
+Usage: Statically linked (imageviewer)
 ────────────────────────────────────────────
 Simple DirectMedia Layer
 Copyright (C) 1997-2024 Sam Lantinga <slouken@libsdl.org>
