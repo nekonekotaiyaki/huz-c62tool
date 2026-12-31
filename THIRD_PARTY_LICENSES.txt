@@ -8,23 +8,9 @@ Please refer to the license texts below for details on your rights and obligatio
 ────────────────────────────────────────────
 Library: libsamplerate
 Website: https://github.com/libsndfile/libsamplerate
-License: LGPL v2.1, Additional BSD-style license
+License: BSD 2-Clause License
 Usage: Statically linked (imageviewer)
 ────────────────────────────────────────────
------------------------------
-LGPL v2.1
------------------------------
-https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
-
-Note on static linking:
-This program links libsamplerate statically. In compliance with LGPL v2.1
-Section 6, the complete source code of this program is made available,
-allowing users to modify and relink against a modified version of
-libsamplerate.
-
------------------------------
-Additional BSD-style license:
------------------------------
 Copyright (c) 2012-2016, Erik de Castro Lopo <erikd@mega-nerd.com>
 All rights reserved.
 

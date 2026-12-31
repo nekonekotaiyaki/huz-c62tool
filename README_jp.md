@@ -1,6 +1,24 @@
 # huz-c62tool
 
-c62emu 用のユーティリティツール群です。
+[English](./README.md)
+
+Huz on HuC62 chipset Emulation System 用の、ユーティリティツール群です。
+
+ファンが作っている、非公式のプロジェクトです。元のハードウェアとソフトウェアの権利を持つ会社とは関係がなく、承認も支援も受けていません。会社名と製品名は、それぞれの持ち主のものです。元の ROM、SDK のバイナリ、マニュアルは、入っていません。
+
+## リポジトリの一覧
+| リポジトリ | 中身 | ライセンス |
+|---|---|---|
+| [huz-c62emu](https://github.com/nekonekotaiyaki/huz-c62emu) | エミュレータ `huz` | GPLv3 以降 |
+| [huz-c62manip](https://github.com/nekonekotaiyaki/huz-c62manip) | 設定と起動をする、画面付きのアプリ | GPLv3 以降 |
+| [huz-c62env](https://github.com/nekonekotaiyaki/huz-c62env) | ROM、設定のひな形、全部を集める `make_huz.sh` | GPLv3 以降 |
+| [huz-c62dev](https://github.com/nekonekotaiyaki/huz-c62dev) | 開発ツール（コンパイラー、アセンブラー、リンカー、デバッガー） | GPLv3 以降 |
+| [huz-c62sdk](https://github.com/nekonekotaiyaki/huz-c62sdk) | ゲームに入れるライブラリ、ヘッダー、見本のゲーム | zlib |
+| **huz-c62tool** | 画像、音声、動画の変換と、CD のイメージ作り | GPLv3 以降 |
+
+遊ぶときも、ゲームを作るときも、[huz-c62env](https://github.com/nekonekotaiyaki/huz-c62env) から始めてください。`make_huz.sh` が、各リポジトリでできたものを集めて、そのまま使える `huz/` フォルダーを作ります。
+
+## 内容
 
 このリポジトリでは以下の実行ファイルをビルドします。
 
@@ -20,6 +38,7 @@ c62emu 用のユーティリティツール群です。
 
 ```bash
 pacman -S mingw-w64-ucrt-x86_64-cmake
+pacman -S mingw-w64-ucrt-x86_64-ninja
 pacman -S mingw-w64-ucrt-x86_64-toolchain
 pacman -S mingw-w64-ucrt-x86_64-SDL2
 pacman -S mingw-w64-ucrt-x86_64-libsamplerate
@@ -38,9 +57,8 @@ pacman -S mingw-w64-ucrt-x86_64-libsamplerate
 ## ビルド方法
 
 ```bash
-mkdir build && cd build
-cmake -G "MinGW Makefiles" ..
-cmake --build . --config Release
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -B build
+cmake --build build
 ```
 
 実行ファイルは`bin/`ディレクトリに出力されます。
@@ -67,9 +85,12 @@ mode = 1
 
 ## ライセンス
 
-このプロジェクトは **GNU General Public License v3.0(GPLv3)** の下でライセンスされています。全文は[`LICENSE`](./LICENSE)を参照してください。
+GNU General Public License v3.0 以降（GPL-3.0-or-later）。第3版か、それより後の版の、どちらかを選んで、その条件で使えます。無保証です。
+全文は [`LICENSE`](./LICENSE) を参照してください。
 
-このプロジェクトはいくつかのサードパーティライブラリを、それぞれのライセンス(LGPL, BSD, zlibなど)の下で使用しています。詳細(静的/動的リンクの区別、libsamplerateのLGPL遵守に関する注記を含む)は[`THIRD_PARTY_LICENSES.txt`](./THIRD_PARTY_LICENSES.txt)を参照してください。
+このプロジェクトはいくつかのサードパーティライブラリを、それぞれのライセンス(BSD, zlibなど)の下で使用しています。詳細は[`THIRD_PARTY_LICENSES.txt`](./THIRD_PARTY_LICENSES.txt)を参照してください。
+
+(C)2026 Huz Project
 
 ---
 *This document is a Japanese translation of [README.md](./README.md). In case of any discrepancy, the English version takes precedence.*
