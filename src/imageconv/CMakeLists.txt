@@ -1,23 +1,6 @@
 # src/imageconv/CMakeLists.txt
 
-set(DCT_CODE_TBL ${CMAKE_SOURCE_DIR}/src/imageconv/dct_cs.tbl)
-set(DCT_CODE_BIN ${CMAKE_SOURCE_DIR}/bin/dct_cs.bin)
-
-# Dctテーブル生成  
-add_custom_command(
-	OUTPUT ${DCT_CODE_TBL}
-	COMMAND bin2hex ${DCT_CODE_TBL} "DctCode" ${DCT_CODE_BIN}
-	DEPENDS bin2hex
-	COMMENT "generating ${DCT_CODE_TBL}..."
-)
-
-# bin2hexをターゲット化 
-add_custom_target(generate_dct_shader_table
-	DEPENDS ${DCT_CODE_TBL}
-)
-
 # 実行ファイル 
-set_source_files_properties(rpic_stage_dct.cpp PROPERTIES OBJECT_DEPENDS ${DCT_CODE_TBL})
 add_executable(imageconv
 	main.cpp
 	encoder.h
@@ -60,7 +43,6 @@ add_executable(imageconv
 	cmd_c6272.cpp
 	cmd_c6273.h
 	cmd_c6273.cpp
-	${DCT_CODE_TBL}
 )
 
 target_include_directories(imageconv PRIVATE
@@ -74,5 +56,7 @@ target_link_libraries(imageconv PRIVATE
 	compute
 	huffman
 )
-add_dependencies(imageconv generate_dct_shader_table)
+
+# シェーダー 
+add_shader(imageconv dct.csh DctCode)
 

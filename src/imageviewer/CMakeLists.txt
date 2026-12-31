@@ -1,36 +1,9 @@
 # src/imageviewer/CMakeLists.txt
 
-set(IDCT_CODE_TBL ${CMAKE_SOURCE_DIR}/src/imageviewer/idct_cs.tbl)
-set(PACK_CODE_TBL ${CMAKE_SOURCE_DIR}/src/imageviewer/pack_cs.tbl)
-set(IDCT_CODE_BIN ${CMAKE_SOURCE_DIR}/bin/idct_cs.bin)
-set(PACK_CODE_BIN ${CMAKE_SOURCE_DIR}/bin/pack_cs.bin)
-
-# IDctテーブル生成  
-add_custom_command(
-	OUTPUT ${IDCT_CODE_TBL}
-	COMMAND bin2hex ${IDCT_CODE_TBL} "IDctCode" ${IDCT_CODE_BIN}
-	DEPENDS bin2hex
-	COMMENT "generating ${IDCT_CODE_TBL}..."
-)
-# Packテーブル生成  
-add_custom_command(
-	OUTPUT ${PACK_CODE_TBL}
-	COMMAND bin2hex ${PACK_CODE_TBL} "PackCode" ${PACK_CODE_BIN}
-	DEPENDS bin2hex
-	COMMENT "generating ${PACK_CODE_TBL}..."
-)
-
-# bin2hexをターゲット化 
-add_custom_target(generate_idct_shader_tables
-	DEPENDS ${IDCT_CODE_TBL} ${PACK_CODE_TBL}
-)
-
 # SDL2
 find_package(SDL2 REQUIRED)
 
 # 実行ファイル 
-set_source_files_properties(rpic_stage_idct.cpp PROPERTIES OBJECT_DEPENDS ${IDCT_CODE_TBL})
-set_source_files_properties(rpic_stage_pack.cpp PROPERTIES OBJECT_DEPENDS ${PACK_CODE_TBL})
 add_executable(imageviewer
 	main.cpp
 	viewer.h
@@ -77,8 +50,6 @@ add_executable(imageviewer
 	adpcmchan.cpp
 	streamresampler.h
 	streamresampler.cpp
-	${IDCT_CODE_TBL}
-	${PACK_CODE_TBL}
 )
 
 target_include_directories(imageviewer PRIVATE
@@ -92,9 +63,13 @@ target_link_libraries(imageviewer PRIVATE
 	SDL2::SDL2-static
 	samplerate
 	compute
+	d3dcompiler_47
 	huffman
 	adp
 )
-add_dependencies(imageviewer generate_idct_shader_tables)
+
+# シェーダー 
+add_shader(imageviewer idct.csh IDctCode)
+add_shader(imageviewer pack.csh PackCode)
 
 

@@ -1,6 +1,6 @@
 # src/common/CMakeLists.txt
 
-add_subdirectory(bin2hex)
+add_subdirectory(sc)
 add_subdirectory(adp)
 add_subdirectory(wavreader)
 add_subdirectory(compute)

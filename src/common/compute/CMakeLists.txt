@@ -15,7 +15,6 @@ target_include_directories(compute PRIVATE
 # リンク 
 target_link_libraries(compute PRIVATE
 	d3d11
-	d3dcompiler_47
 )
 
 

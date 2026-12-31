@@ -42,6 +42,7 @@ pacman -S mingw-w64-ucrt-x86_64-ninja
 pacman -S mingw-w64-ucrt-x86_64-toolchain
 pacman -S mingw-w64-ucrt-x86_64-SDL2
 pacman -S mingw-w64-ucrt-x86_64-libsamplerate
+pacman -S mingw-w64-ucrt-x86_64-directxmath
 ```
 
 `argtable3`はソースをこのプロジェクトに同梱(vendor)しており、ビルド時に直接コンパイル・静的リンクされます(別途パッケージのインストールは不要です)。
