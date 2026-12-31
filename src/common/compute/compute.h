@@ -9,10 +9,6 @@
 #include <d3d11.h>
 #include <vector>
 
-// バイナリ吐くための定義 
-//#define	COMPILE_SHADER
-//#define	COMPILE_SHADER_AND_GO	// シェーダーコンパイル後そのまま実行 
-
 class Compute {
 public:
 

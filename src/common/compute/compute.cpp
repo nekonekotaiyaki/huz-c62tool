@@ -3,7 +3,6 @@
 // Desc		: コンピュートシェーダー基底クラス 
 //--------------------------------------------------------------------------------------------------
 #include "compute.h"
-#include <d3dcompiler.h>
 #include <dxgi1_6.h>
 #include <stdio.h>
 #include <string>
@@ -230,91 +229,12 @@ s32 Compute::Stage::CreateShader(
 {
 	HRESULT hr;
 
-#if !defined(COMPILE_SHADER)
-
 	// 生成 
 	hr = dev->CreateComputeShader(shaderCode, size, nullptr, &mCS);
 	if (FAILED(hr)) {
-		fprintf(stderr, "failed to CreateComputeShader.: %x\n", hr);
+		fprintf(stderr, "failed to CreateComputeShader (%s).: %x\n", name, hr);
 		return (-1);
 	}
-
-#else
-	fprintf(stdout, "[%s] start to compile...\n", name);
-
-	// シェーダーコンパイル 
-	ID3DBlob *code = nullptr;
-	ID3DBlob *err = nullptr;
-	hr = D3DCompile(
-		shaderCode,
-		(size == 0) ? strlen(shaderCode) : size,
-		nullptr,
-		nullptr,
-		nullptr,
-		"main",
-		"cs_5_0",
-		D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3,
-		0,
-		&code,
-		&err);
-
-	// エラー 
-	if (FAILED(hr)) {
-		if (err) {
-			fprintf(stderr, "failed to D3DCompile.: %s\n", err->GetBufferPointer());
-			err->Release();
-		}
-		else {
-			fprintf(stderr, "failed to D3DCompile.: %x\n", hr);
-		}
-		return (-1);
-	}
-	else {
-
-		// コンパイルしたファイルを書き出す 
-		std::string filename = std::string(name) + ".bin";
-		FILE *fp = fopen(filename.c_str(), "wb");
-		fwrite(code->GetBufferPointer(), code->GetBufferSize(), 1, fp);
-		fclose(fp);
-		fprintf(stdout, "outout compiled shader named %s.\n", filename.c_str());
-	}
-
-	// デバッグ用。そのまま処理 
-#if defined(COMPILE_SHADER_AND_GO)
-
-	// 生成 
-	hr = dev->CreateComputeShader(
-		code->GetBufferPointer(),
-		code->GetBufferSize(),
-		nullptr,
-		&mCS);
-
-	// 破棄 
-	if (code) {
-		code->Release();
-	}
-	if (err) {
-		err->Release();
-	}
-
-	// エラー 
-	if (FAILED(hr)) {
-		fprintf(stderr, "failed to CreateComputeShader.: %x\n", hr);
-		return (-1);
-	}
-
-	// GO!
-	printf("and go!\n");
-#else
-	if (code) {
-		code->Release();
-	}
-	if (err) {
-		err->Release();
-	}
-	exit(-1);
-#endif	// COMPILE_SHADER_AND_GO
-#endif	// COMPILE_SHADER
 	return (0);	
 }
 //--------------------------------------------------------------------------------------------------

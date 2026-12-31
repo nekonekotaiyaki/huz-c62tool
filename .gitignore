@@ -1,3 +1,4 @@
 # 作ったもの
 build/
 bin/
+src/common/huffman/huffdec_tbl.cpp
