@@ -1,6 +1,24 @@
 # huz-c62tool
 
-Utility tools for c62emu.
+[日本語](./README_jp.md)
+
+Utility tools for Huz on HuC62 chipset Emulation System.
+
+This is an unofficial project made by fans. It is not affiliated with, endorsed by, or supported by the rights holders of the original hardware and software. Company and product names belong to their respective owners. No original ROM, SDK binary or manual is included.
+
+## Repositories
+| Repository | Contents | License |
+|---|---|---|
+| [huz-c62emu](https://github.com/nekonekotaiyaki/huz-c62emu) | The emulator, `huz` | GPLv3 or later |
+| [huz-c62manip](https://github.com/nekonekotaiyaki/huz-c62manip) | GUI application for settings and launching | GPLv3 or later |
+| [huz-c62env](https://github.com/nekonekotaiyaki/huz-c62env) | ROMs, configuration templates, and `make_huz.sh`, which collects everything | GPLv3 or later |
+| [huz-c62dev](https://github.com/nekonekotaiyaki/huz-c62dev) | Development tools (compiler, assembler, linker, debugger) | GPLv3 or later |
+| [huz-c62sdk](https://github.com/nekonekotaiyaki/huz-c62sdk) | Libraries, headers and sample games that go into your game | zlib |
+| **huz-c62tool** | Image, audio and movie converters, and the CD image builder | GPLv3 or later |
+
+To play or to write a game, start from [huz-c62env](https://github.com/nekonekotaiyaki/huz-c62env): its `make_huz.sh` collects the output of every repository into one `huz/` folder that is ready to use.
+
+## Contents
 
 This repository builds the following executables:
 
@@ -20,6 +38,7 @@ This repository builds the following executables:
 
 ```bash
 pacman -S mingw-w64-ucrt-x86_64-cmake
+pacman -S mingw-w64-ucrt-x86_64-ninja
 pacman -S mingw-w64-ucrt-x86_64-toolchain
 pacman -S mingw-w64-ucrt-x86_64-SDL2
 pacman -S mingw-w64-ucrt-x86_64-libsamplerate
@@ -43,9 +62,8 @@ ffmpeg.
 ## Building
 
 ```bash
-mkdir build && cd build
-cmake -G "MinGW Makefiles" ..
-cmake --build . --config Release
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -B build
+cmake --build build
 ```
 
 Executables are output to the `bin/` directory.
@@ -82,11 +100,12 @@ huz-c62env boots only CDs that contain it.
 
 ## License
 
-This project is licensed under the **GNU General Public License v3.0
-(GPLv3)**. See [`LICENSE`](./LICENSE) for the full text.
+GNU General Public License v3.0 or later (GPL-3.0-or-later). You may use this under the terms of version 3, or, at your option, any later version. It comes with no warranty.
+See [`LICENSE`](./LICENSE) for the full text.
 
 This project uses several third-party libraries under their own
-licenses (LGPL, BSD, zlib, etc.). See
+licenses (BSD, zlib, etc.). See
 [`THIRD_PARTY_LICENSES.txt`](./THIRD_PARTY_LICENSES.txt) for full
-details, including notes on static/dynamic linking and LGPL
-compliance for `libsamplerate`.
+details.
+
+(C)2026 Huz Project
