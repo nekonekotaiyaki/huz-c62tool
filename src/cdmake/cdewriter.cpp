@@ -21,7 +21,8 @@
 #define	CDE_PATH_OFFSET		(0x80)
 #define	CDE_PATH_MAX		(CDE_RECORD_SIZE - CDE_PATH_OFFSET - 1)
 
-// ヘッダの固定テキスト。"\r" の次の 0xAB はサンプルのまま 
+// ヘッダの固定テキスト。"control file" までは、読む側が形式の判定に使う。"version 3.00" のあとは、作ったツールの名前（長さは変えない）
+// "\r" の次の 0xAB はサンプルのまま 
 static const char HEADER_TEXT_1[] = "CD Emulator control file version 3.00 created by huz-c62 cdmake \r\xab" "uild ";
 
 // static functions
@@ -206,7 +207,7 @@ bool CdeParse(const std::vector<u8> &bin, std::vector<CDE_RECORD> *rec, std::str
 }
 //--------------------------------------------------------------------------------------------------
 // CdePrint
-// Desc		: 一覧を表示する（EMTOC の表示と同じ書式）
+// Desc		: 一覧を表示する（EMTOC の表示と同じ書式。先頭のツール名の行だけは違う）
 //			: 先頭の記号: '#'=トラックの TOC 開始（INDEX 1 以降の最初）、'>'=INDEX 0 で始まるトラックの先頭 
 // Param	: レコード列 
 //			: true=MSF 表示（絶対時間 = LBA + 150）
@@ -214,8 +215,7 @@ bool CdeParse(const std::vector<u8> &bin, std::vector<CDE_RECORD> *rec, std::str
 //--------------------------------------------------------------------------------------------------
 void CdePrint(const std::vector<CDE_RECORD> &rec, bool msf)
 {
-	printf("NXCD Reallocate information file viewer\n");
-	printf("Version 1.00 (C) 1994 ,1996 (removed)\n");
+	printf("CDE file list\n");
 	printf("FILE NAME:CDEM.CDE\n\n");
 	static const char bar[] = "-------------------------------------------------------------------------------\n";
 	printf("%s", bar);
