@@ -16,6 +16,7 @@
 #define	C62IMG_TYPE_RMPV	(5)		// rainbow motion picture video format
 #define	C62IMG_TYPE_APIC	(6)		// aurora texture image format
 #define	C62IMG_TYPE_APPK	(7)		// aurora texture image packet format
+#define	C62IMG_TYPE_CLPK	(30)	// clut pack format（huz-aceが出力する。送り先の番号つき）
 #define	C62IMG_TYPE_CLUT	(31)	// clut
 
 // 共通ヘッダ 
