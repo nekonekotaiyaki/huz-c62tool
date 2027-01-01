@@ -16,6 +16,9 @@
 #define	C62IMG_TYPE_RMPV	(5)		// rainbow motion picture video format
 #define	C62IMG_TYPE_APIC	(6)		// aurora texture image format
 #define	C62IMG_TYPE_APPK	(7)		// aurora texture image packet format
+#define	C62IMG_TYPE_ANM		(27)	// animation format（huz-aceが出力する。フォームの番号の並び）
+#define	C62IMG_TYPE_FRM		(28)	// sprite form format（huz-aceが出力する。スプライトの表の形）
+#define	C62IMG_TYPE_TMAP	(29)	// tile map format（huz-aceが出力する。BATの形）
 #define	C62IMG_TYPE_CLPK	(30)	// clut pack format（huz-aceが出力する。送り先の番号つき）
 #define	C62IMG_TYPE_CLUT	(31)	// clut
 
