@@ -5,6 +5,7 @@
 #include "output.h"
 #include "c62img.h"
 #include <algorithm>
+#include <array>
 #include <math.h>
 #include <stdio.h>
 
@@ -18,6 +19,7 @@ static void Put16(std::vector<u8> *out, s32 v);
 static void Put32(std::vector<u8> *out, s32 v);
 static s32 Round(double v);
 static bool WriteFile(const std::string &filename, const void *data, size_t size);
+static bool PutJoints(std::vector<u8> *out, const Model &model);
 
 //--------------------------------------------------------------------------------------------------
 // Put16
@@ -75,6 +77,64 @@ static bool WriteFile(const std::string &filename, const void *data, size_t size
 		return (false);
 	}
 	printf("%s\n", filename.c_str());
+	return (true);
+}
+//--------------------------------------------------------------------------------------------------
+// PutJoints
+// Desc		: またがる三角形を書く
+// Param	: 出力先
+//			: モデル
+// Return	: 多すぎて書けなければ false
+//--------------------------------------------------------------------------------------------------
+static bool PutJoints(std::vector<u8> *out, const Model &model)
+{
+	std::vector<std::array<s32, 3> > groups;			// 部品のボーン、付いているボーン、頂点の数
+	for (const JOINTVERTEX &v : model.jointVertices) {
+		if (groups.empty() || (groups.back()[0] != v.base) || (groups.back()[1] != v.bone)) {
+			groups.push_back({ { v.base, v.bone, 0 } });
+		}
+		groups.back()[2]++;
+	}
+	s32 words = 0;
+	for (const MODELPART &p : model.jointParts) {
+		words += (s32)p.commands.size();
+	}
+	if ((words > COUNT_MAX) || (model.jointVertices.size() > COUNT_MAX)) {
+		return (false);
+	}
+	Put16(out, (s32)model.jointVertices.size());
+	Put16(out, (s32)groups.size());
+	Put32(out, words);
+	s32 offset = 0;
+	for (const MODELPART &p : model.jointParts) {
+		Put16(out, p.bone);
+		Put16(out, p.material);
+		Put32(out, offset);
+		Put32(out, (s32)p.commands.size());
+		offset += (s32)p.commands.size();
+	}
+	for (const auto &g : groups) {
+		Put16(out, g[0]);
+		Put16(out, g[1]);
+		Put16(out, g[2]);
+		Put16(out, 0);
+	}
+	for (const JOINTVERTEX &v : model.jointVertices) {
+		for (s16 word : v.words) {
+			Put16(out, word);
+		}
+	}
+	for (const MODELPART &p : model.jointParts) {
+		for (u16 word : p.commands) {
+			Put16(out, word);
+		}
+	}
+	for (const JOINTVERTEX &v : model.jointVertices) {
+		Put16(out, (s32)v.places.size());
+		for (s32 place : v.places) {
+			Put16(out, place);
+		}
+	}
 	return (true);
 }
 //--------------------------------------------------------------------------------------------------
@@ -149,6 +209,16 @@ bool outputModel(const Model &model, const std::string &base)
 		}
 	}
 
+	if (!model.jointParts.empty()) {
+		if ((body.size() & 2) != 0) {
+			Put16(&body, 0);		// 4バイトの境目から始める
+		}
+		if (!PutJoints(&body, model)) {
+			fprintf(stderr, "too many triangles are shared by two or more bones.\n");
+			return (false);
+		}
+	}
+
 	std::vector<u8> top;
 	Put32(&top, (s32)body.size() + HEAD_BYTES);
 	std::copy(top.begin(), top.end(), body.begin() + nameTop);
@@ -160,7 +230,7 @@ bool outputModel(const Model &model, const std::string &base)
 	Put16(&file, (s32)model.bones.size());
 	Put16(&file, (s32)model.materials.size());
 	Put16(&file, (s32)model.parts.size());
-	Put16(&file, 0);
+	Put16(&file, (s32)model.jointParts.size());
 	Put32(&file, (s32)body.size());
 	file.insert(file.end(), body.begin(), body.end());
 	return (WriteFile(base + ".amdl", file.data(), file.size()));

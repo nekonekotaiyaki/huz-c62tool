@@ -1,7 +1,9 @@
 //--------------------------------------------------------------------------------------------------
 // File		: model.cpp
 // Desc		: モデルを、HuC6273 で描ける形に組み直す
-//			: HuC6273 は、帯の途中で行列を替えられない。だから、三角形を、一番強く引かれているボーンに1枚ずつ振り分けて、ボーンごとの部品に切り分ける（ウェイトは 1.0 になる）
+//			: HuC6273 は、帯の途中で行列を替えられない。だから、頂点を、一番強く引かれているボーンに1つずつ付けて（ウェイトは 1.0 になる）、3つの頂点のボーンが同じ三角形を、ボーンごとの部品に切り分ける
+//			: ボーンが違う三角形は、別に分けておく。頂点のボーンのうち1つの座標で持って、ほかのボーンの頂点だけを、再生する側が CPU で動かす
+//			: 同じ頂点は、いつも同じボーンで動くので、部品との間に隙間はできない
 //--------------------------------------------------------------------------------------------------
 #include "model.h"
 #include "strip.h"
@@ -20,6 +22,9 @@
 #define	PART_WORDS			(32768)			// 1つの部品の上限。テクスチャのメモリの1バンク（64KB）
 #define	FIXED_ONE			(32767.0)		// 1.0
 #define	UV_MAX				(255)
+#define	WELD_RATE			(100000.0)		// 0.01mm より近い頂点は、同じ場所にあると考える
+#define	JOINT_ROOM			(1.25)			// 動きで骨の長さが少し変わっても、座標があふれないための余裕
+#define	DIVIDE_LOOP			(8)				// またがる三角形の分け方を、見直す回数
 #define	SAMPLE_POINTS		(32)			// ボーンを減らすときに、ボーン1つで調べる点の数
 #define	SAMPLE_TIME			(1.0 / 15.0)	// 動きを調べる間隔（秒）
 #define	BEND_SIN			(0.2588)		// 動きがないときに、曲げてみる角度（30度）の、半分の sin
@@ -28,6 +33,8 @@
 typedef std::array<s16, WORDS_T_N>	WORDS;		// チップに送る形の頂点。足りないところは 0
 
 static s16 ToFixed(double v);
+static s32 PutUV(s16 *out, const GLBIMAGE &image, const double *uv);
+static void PutPoint(s16 *out, const MTX &bone, const VEC3 &pos, const VEC3 &nor, double unit);
 
 //--------------------------------------------------------------------------------------------------
 // ToFixed
@@ -65,6 +72,7 @@ bool Model::build(Glb *source, s32 boneMax, const std::vector<std::string> &keep
 		stat = {};
 		materials.clear();
 		mGroups.clear();
+		mBoneAt.clear();
 		BuildGroups(glb);
 	}
 	if (mGroups.empty()) {
@@ -74,22 +82,22 @@ bool Model::build(Glb *source, s32 boneMax, const std::vector<std::string> &keep
 
 	CalcReach();
 
-	// 座標の 1.0 の長さ。ボーンから一番遠い頂点が、ちょうど収まるようにする
-	unit = 0.0;
-	for (const GROUP &g : mGroups) {
-		MTX inverse = mtxInverse(bones[g.bone].world);
-		for (const VERTEX &v : g.vertices) {
-			VEC3 p = mtxPoint(inverse, v.pos);
-			unit = std::max(unit, std::max(fabs(p.x), std::max(fabs(p.y), fabs(p.z))));
-		}
-	}
-	if (unit <= 0.0) {
-		unit = 1.0;
-	}
+	DivideJoints();
+	CalcUnit();
+	mJointWords = 0;
+	mPlaces.clear();
 	for (const GROUP &g : mGroups) {
 		BuildPart(glb, g);
 	}
-	return (!parts.empty());
+	for (const auto &it : mPlaces) {		// 部品のボーン、付いているボーンの順に並んでいる
+		JOINTVERTEX v;
+		v.base = it.first[0];
+		v.bone = it.first[1];
+		std::copy(it.first.begin() + 2, it.first.end(), v.words);
+		v.places = it.second;
+		jointVertices.push_back(v);
+	}
+	return (true);
 }
 //--------------------------------------------------------------------------------------------------
 // BuildBones
@@ -168,8 +176,14 @@ void Model::ReduceBones(s32 boneMax, const std::vector<std::string> &keeps, cons
 			POINT p;
 			p.pos = vecScale(vecAdd(vecAdd(v[0].pos, v[1].pos), v[2].pos), 1.0 / 3.0);
 			p.area = vecLength(vecCross(vecSub(v[1].pos, v[0].pos), vecSub(v[2].pos, v[0].pos))) * 0.5 * step;
-			points[g.bone].push_back(p);
 			total += p.area;
+			if (g.bone >= 0) {
+				points[g.bone].push_back(p);
+				continue;
+			}
+			for (s32 k = 0; k < 3; k++) {			// またがっているので、頂点ごとに分ける
+				points[v[k].bone].push_back({ v[k].pos, p.area / 3.0 });
+			}
 		}
 	}
 
@@ -359,13 +373,16 @@ void Model::AddPrimitive(const Glb &glb, const GLBNODE &node, const GLBPRIMITIVE
 		if (!skin) {
 			v->pos = mtxPoint(mtx[0], src.pos);
 			v->nor = mtxVector(normal[0], src.nor);
+			v->bone = mBoneOf[nodeIndex];
 			continue;
 		}
 		v->pos = { 0, 0, 0 };
 		v->nor = { 0, 0, 0 };
 		double total = 0.0;
+		std::map<s32, double> sum;		// まとめたボーンごとの、引く強さ
 		for (s32 j = 0; j < GLB_WEIGHTS; j++) {
 			if ((src.weights[j] > 0.0) && (src.joints[j] < (s32)mtx.size())) {
+				sum[mBoneOf[skin->joints[src.joints[j]]]] += src.weights[j];
 				v->pos = vecAdd(v->pos, vecScale(mtxPoint(mtx[src.joints[j]], src.pos), src.weights[j]));
 				v->nor = vecAdd(v->nor, vecScale(vecNormalize(mtxVector(normal[src.joints[j]], src.nor), { 0, 0, 0 }), src.weights[j]));
 				total += src.weights[j];
@@ -374,49 +391,29 @@ void Model::AddPrimitive(const Glb &glb, const GLBNODE &node, const GLBPRIMITIVE
 		if (total > 0.0) {
 			v->pos = vecScale(v->pos, 1.0 / total);
 		}
+		v->bone = -1;					// 一番強く引いているボーンに付ける
+		double most = 0.0;
+		for (const auto &p : sum) {
+			if (p.second > most) {
+				most = p.second;
+				v->bone = p.first;
+			}
+		}
+		if (v->bone >= 0) {
+			v->bone = FindBone(v->pos, v->bone);
+		}
 	}
 
 	for (size_t i = 0; i + 2 < prim.indices.size(); i += 3) {
 		u32 index[3] = { prim.indices[i], prim.indices[i + 1], prim.indices[i + 2] };
-		s32 bone = -1;
-		s32 by = 0;					// 動かした行列の番号
-		if (skin) {
-			// 3つの頂点のウェイトを足して、一番大きいボーンに付ける
-			std::map<s32, double> sum;
-			s32 strong[3];
-			for (s32 k = 0; k < 3; k++) {
-				const GLBVERTEX &src = prim.vertices[index[k]];
-				s32 best = 0;
-				for (s32 j = 0; j < GLB_WEIGHTS; j++) {
-					if ((src.weights[j] > 0.0) && (src.joints[j] < (s32)skin->joints.size())) {
-						sum[mBoneOf[skin->joints[src.joints[j]]]] += src.weights[j];
-					}
-					best = (src.weights[j] > src.weights[best]) ? j : best;
-				}
-				strong[k] = (src.joints[best] < (s32)skin->joints.size()) ? mBoneOf[skin->joints[src.joints[best]]] : -1;
-			}
-			double most = 0.0;
-			for (const auto &s : sum) {
-				if (s.second > most) {
-					most = s.second;
-					bone = s.first;
-				}
-			}
-			for (size_t j = 0; j < skin->joints.size(); j++) {
-				by = (mBoneOf[skin->joints[j]] == bone) ? (s32)j : by;
-			}
-			if ((strong[0] != strong[1]) || (strong[1] != strong[2])) {
-				stat.shared++;
-			}
-		}
-		else {
-			bone = mBoneOf[nodeIndex];
-		}
-		if (bone < 0) {				// どのボーンにも引かれていない
+		if ((moved[index[0]].bone < 0) || (moved[index[1]].bone < 0) || (moved[index[2]].bone < 0)) {		// どのボーンにも引かれていない
 			stat.dropped++;
 			continue;
 		}
-
+		s32 by = 0;					// 動かした行列の番号
+		for (size_t j = 0; skin && (j < skin->joints.size()); j++) {
+			by = (mBoneOf[skin->joints[j]] == moved[index[0]].bone) ? (s32)j : by;
+		}
 		if (mtxDeterminant(mtx[by]) < 0.0) {		// 裏返しに置いてある形は、表裏が逆になるので、回る向きを直す
 			std::swap(index[1], index[2]);
 		}
@@ -434,26 +431,39 @@ void Model::AddPrimitive(const Glb &glb, const GLBNODE &node, const GLBPRIMITIVE
 				p.uv[k] -= shift;
 			}
 		}
-		AddTriangle(bone, material, v);
+		AddTriangle(material, v);
 	}
 }
 //--------------------------------------------------------------------------------------------------
+// FindBone
+// Desc		: 同じ場所の頂点は、絵の継ぎ目などで分かれていても、同じボーンに付ける。違うと、動いたときに離れてしまう
+// Param	: 場所
+//			: 付けたいボーン
+// Return	: 付けるボーン。その場所の頂点が前にあれば、そのボーン
+//--------------------------------------------------------------------------------------------------
+s32 Model::FindBone(const VEC3 &pos, s32 bone)
+{
+	const std::array<s64, 3> key = { { (s64)floor(pos.x * WELD_RATE + 0.5), (s64)floor(pos.y * WELD_RATE + 0.5), (s64)floor(pos.z * WELD_RATE + 0.5) } };
+	return (mBoneAt.insert(std::make_pair(key, bone)).first->second);
+}
+//--------------------------------------------------------------------------------------------------
 // AddTriangle
-// Desc		: 三角形を、ボーンと材質の組に足す
-// Param	: ボーンの番号
-//			: 材質の番号
+// Desc		: 三角形を、ボーンと材質の組に足す。頂点のボーンがそろっていなければ、またがる三角形の組に足す
+// Param	: 材質の番号
 //			: 頂点3つ
 // Return	: なし
 //--------------------------------------------------------------------------------------------------
-void Model::AddTriangle(s32 bone, s32 material, const VERTEX *vertices)
+void Model::AddTriangle(s32 material, const VERTEX *vertices)
 {
+	const bool isOne = (vertices[0].bone == vertices[1].bone) && (vertices[1].bone == vertices[2].bone);
+	const s32 bone = isOne ? vertices[0].bone : -1;		// またがるものは、後で DivideJoints が分ける
 	for (GROUP &g : mGroups) {
 		if ((g.bone == bone) && (g.material == material)) {
 			g.vertices.insert(g.vertices.end(), vertices, vertices + 3);
 			return;
 		}
 	}
-	mGroups.push_back({ bone, material, std::vector<VERTEX>(vertices, vertices + 3) });
+	mGroups.push_back({ bone, material, !isOne, std::vector<VERTEX>(vertices, vertices + 3) });
 }
 //--------------------------------------------------------------------------------------------------
 // CalcReach
@@ -465,7 +475,7 @@ void Model::CalcReach()
 {
 	for (const GROUP &g : mGroups) {
 		for (const VERTEX &v : g.vertices) {
-			for (s32 bone = g.bone; bone >= 0; bone = bones[bone].parent) {
+			for (s32 bone = v.bone; bone >= 0; bone = bones[bone].parent) {
 				const double *t = bones[bone].world.t;
 				bones[bone].reach = std::max(bones[bone].reach, vecLength(vecSub(v.pos, { t[0], t[1], t[2] })));
 			}
@@ -473,57 +483,221 @@ void Model::CalcReach()
 	}
 }
 //--------------------------------------------------------------------------------------------------
+// PutUV
+// Desc		: UV を、絵の中の画素の番号にする。小数はない。絵の外なら、端に寄せる
+// Param	: 出力先（2つ）
+//			: 絵
+//			: UV
+// Return	: 絵の外だった数
+//--------------------------------------------------------------------------------------------------
+static s32 PutUV(s16 *out, const GLBIMAGE &image, const double *uv)
+{
+	const s32 size[2] = { image.width, image.height };
+	s32 count = 0;
+	for (s32 i = 0; i < 2; i++) {
+		double texel = floor(uv[i] * size[i] + 0.5);
+		double max = std::min(size[i] - 1, UV_MAX);
+		count += ((texel < 0.0) || (texel > size[i])) ? 1 : 0;
+		out[i] = (s16)std::max(0.0, std::min(max, texel));
+	}
+	return (count);
+}
+//--------------------------------------------------------------------------------------------------
+// PutPoint
+// Desc		: 場所と法線を、ボーンから見た、チップの形にする
+// Param	: 出力先（6つ）
+//			: ボーンの姿勢
+//			: 場所
+//			: 法線
+//			: 座標の 1.0 の長さ
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+static void PutPoint(s16 *out, const MTX &bone, const VEC3 &pos, const VEC3 &nor, double unit)
+{
+	const MTX inverse = mtxInverse(bone);
+	const VEC3 p = mtxPoint(inverse, pos);
+	const VEC3 n = mtxVector(inverse, nor);
+	s32 i = 0;
+	for (double value : { p.x / unit, p.y / unit, p.z / unit, n.x, n.y, n.z }) {
+		out[i++] = ToFixed(value);
+	}
+}
+//--------------------------------------------------------------------------------------------------
+// DivideJoints
+// Desc		: またがる三角形を、どのボーンの座標で持つか決めて、組に分ける。CPU が動かす頂点と、計算する行列が、なるべく少なくなるように選ぶ
+// Param	: なし
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+void Model::DivideJoints()
+{
+	std::vector<GROUP> sources;
+	for (size_t i = 0; i < mGroups.size(); ) {
+		if (mGroups[i].isJoint) {
+			sources.push_back(mGroups[i]);
+			mGroups.erase(mGroups.begin() + i);
+		}
+		else {
+			i++;
+		}
+	}
+
+	// 三角形ごとに、頂点の番号とボーン。同じ場所で法線も同じなら、1つと数える
+	struct FACE {
+		const GROUP	*group;
+		size_t		top;
+		s32			vertex[3];
+		s32			bone[3];
+		s32			base;
+	};
+	std::vector<FACE> faces;
+	std::map<std::array<s64, 7>, s32> table;
+	for (const GROUP &g : sources) {
+		for (size_t i = 0; i < g.vertices.size(); i += 3) {
+			FACE f = { &g, i, {}, {}, g.vertices[i].bone };
+			for (s32 k = 0; k < 3; k++) {
+				const VERTEX &v = g.vertices[i + k];
+				std::array<s64, 7> key = { { v.bone } };
+				s32 n = 1;
+				for (double value : { v.pos.x, v.pos.y, v.pos.z, v.nor.x, v.nor.y, v.nor.z }) {
+					key[n] = (s64)floor(value * ((n <= 3) ? WELD_RATE : FIXED_ONE) + 0.5);
+					n++;
+				}
+				f.vertex[k] = table.insert(std::make_pair(key, (s32)table.size())).first->second;
+				f.bone[k] = v.bone;
+			}
+			faces.push_back(f);
+		}
+	}
+
+	// 動かす頂点と、行列を、何枚の三角形が使っているか。1枚ずつ、増えるのが一番少ないボーンに付け替えていく
+	std::map<std::pair<s32, s32>, s32> useVertex;
+	std::map<std::pair<s32, s32>, s32> useBone;
+	auto count = [&](const FACE &f, s32 base, s32 add) {
+		s32 cost = 0;
+		for (s32 k = 0; k < 3; k++) {
+			if (f.bone[k] != base) {
+				s32 *v = &useVertex[std::make_pair(base, f.vertex[k])];
+				s32 *b = &useBone[std::make_pair(base, f.bone[k])];
+				cost += ((*v == 0) ? 1 : 0) + ((*b == 0) ? 1 : 0);
+				*v += add;
+				*b += add;
+			}
+		}
+		return (cost);
+	};
+	for (const FACE &f : faces) {
+		count(f, f.base, 1);
+	}
+	for (s32 loop = 0; loop < DIVIDE_LOOP; loop++) {
+		for (FACE &f : faces) {
+			count(f, f.base, -1);
+			s32 best = f.base;
+			for (s32 k = 0; k < 3; k++) {
+				if (count(f, f.bone[k], 0) < count(f, best, 0)) {
+					best = f.bone[k];
+				}
+			}
+			f.base = best;
+			count(f, f.base, 1);
+		}
+	}
+
+	std::map<std::pair<s32, s32>, GROUP> groups;
+	for (const FACE &f : faces) {
+		GROUP *g = &groups[std::make_pair(f.base, f.group->material)];
+		g->bone = f.base;
+		g->material = f.group->material;
+		g->isJoint = true;
+		g->vertices.insert(g->vertices.end(), f.group->vertices.begin() + f.top, f.group->vertices.begin() + f.top + 3);
+	}
+	for (const auto &it : groups) {
+		mGroups.push_back(it.second);
+	}
+}
+//--------------------------------------------------------------------------------------------------
+// GetPathLength
+// Desc		: 2つのボーンの間を、骨をたどって測る。どう曲げても、これより離れることはない
+// Param	: ボーンの番号
+//			: ボーンの番号
+// Return	: 長さ
+//--------------------------------------------------------------------------------------------------
+double Model::GetPathLength(s32 a, s32 b) const
+{
+	double length = 0.0;
+	while (a != b) {
+		s32 *child = (a > b) ? &a : &b;			// 親は、自分より前にある
+		const double *t = bones[*child].local.t;
+		length += vecLength({ t[0], t[1], t[2] });
+		*child = bones[*child].parent;			// 根元が別なら、両方とも -1 になるまで
+	}
+	return (length);
+}
+//--------------------------------------------------------------------------------------------------
+// CalcUnit
+// Desc		: 座標の 1.0 の長さを決める。ボーンから一番遠い頂点が、ちょうど収まるようにする。CPU が動かす頂点は、どう曲げても収まるようにする
+// Param	: なし
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+void Model::CalcUnit()
+{
+	unit = 0.0;
+	for (const GROUP &g : mGroups) {
+		for (const VERTEX &v : g.vertices) {
+			VEC3 p = mtxPoint(mtxInverse(bones[v.bone].world), v.pos);
+			if (v.bone == g.bone) {
+				unit = std::max(unit, std::max(fabs(p.x), std::max(fabs(p.y), fabs(p.z))));
+			}
+			else {
+				unit = std::max(unit, (GetPathLength(g.bone, v.bone) + vecLength(p)) * JOINT_ROOM);
+			}
+		}
+	}
+	if (unit <= 0.0) {
+		unit = 1.0;
+	}
+}
+//--------------------------------------------------------------------------------------------------
 // BuildPart
-// Desc		: 1つの組を、帯につないで、コマンドの列にする。大きすぎるときは、部品を分ける
+// Desc		: 1つの組を、帯につないで、コマンドの列にする。大きすぎるときは、いくつかに分ける
 // Param	: 読んだ glTF
 //			: 組
 // Return	: なし
 //--------------------------------------------------------------------------------------------------
 void Model::BuildPart(const Glb &glb, const GROUP &group)
 {
-	const MTX inverse = mtxInverse(bones[group.bone].world);
 	const s32 image = materials[group.material].image;
 	const s32 words = (image >= 0) ? WORDS_T_N : WORDS_D_N;
+	const size_t top = (image >= 0) ? 2 : 0;			// 場所が始まるところ
 
 	// チップに送る形に丸めてから、同じ頂点をまとめる。丸めた後で同じなら、見分けが付かない
-	std::map<WORDS, u32> table;
-	std::vector<WORDS> vertices;
+	typedef std::pair<WORDS, s32> POINT;				// 付いているボーンも比べる
+	std::map<POINT, u32> table;
+	std::vector<const POINT *> points;
+	std::vector<const VERTEX *> vertices;
 	std::vector<u32> triangles;
 	u32 index[3];
 	for (size_t i = 0; i < group.vertices.size(); i++) {
 		const VERTEX &v = group.vertices[i];
-		VEC3 pos = mtxPoint(inverse, v.pos);
-		VEC3 nor = mtxVector(inverse, v.nor);
 		WORDS w = {};
-		size_t n = 0;
 		if (image >= 0) {
-			// UV は、絵の中の画素の番号。小数はない
-			const s32 size[2] = { glb.images[image].width, glb.images[image].height };
-			for (s32 k = 0; k < 2; k++) {
-				double texel = floor(v.uv[k] * size[k] + 0.5);
-				double max = std::min(size[k] - 1, UV_MAX);
-				if ((texel < 0.0) || (texel > size[k])) {
-					stat.outUV++;
-				}
-				w[n++] = (s16)std::max(0.0, std::min(max, texel));
-			}
+			stat.outUV += PutUV(&w[0], glb.images[image], v.uv);
 		}
-		for (double value : { pos.x / unit, pos.y / unit, pos.z / unit, nor.x, nor.y, nor.z }) {
-			w[n++] = ToFixed(value);
+		PutPoint(&w[top], bones[group.bone].world, v.pos, v.nor, unit);
+		auto it = table.insert(std::make_pair(POINT(w, v.bone), (u32)points.size()));
+		if (it.second) {
+			points.push_back(&it.first->first);
+			vertices.push_back(&v);
 		}
-		auto it = table.find(w);
-		if (it == table.end()) {
-			it = table.insert(std::make_pair(w, (u32)vertices.size())).first;
-			vertices.push_back(w);
-		}
-		index[i % 3] = it->second;
+		index[i % 3] = it.first->second;
 		if (i % 3 != 2) {
 			continue;
 		}
 
 		// 場所が同じ頂点があると、面積がない
 		auto isSame = [&](u32 a, u32 b) {
-			return (std::equal(&vertices[a][n - 6], &vertices[a][n - 6] + 3, &vertices[b][n - 6]));
+			const POINT &p = *points[a];
+			const POINT &q = *points[b];
+			return ((p.second == q.second) && std::equal(&p.first[top], &p.first[top] + 3, &q.first[top]));
 		};
 		if (isSame(index[0], index[1]) || isSame(index[1], index[2]) || isSame(index[2], index[0])) {
 			stat.dropped++;
@@ -535,22 +709,34 @@ void Model::BuildPart(const Glb &glb, const GROUP &group)
 	std::vector<STRIP> strips;
 	stripBuild(&strips, triangles, COMMAND_WORDS / words);
 	stat.triangles += (s32)(triangles.size() / 3);
+	stat.joints += group.isJoint ? (s32)(triangles.size() / 3) : 0;
 	stat.strips += (s32)strips.size();
-
-	MODELPART part = { group.bone, group.material, std::vector<u16>() };
+	std::vector<MODELPART> *out = group.isJoint ? &jointParts : &parts;
+	std::vector<u16> *commands = nullptr;
 	for (const STRIP &strip : strips) {
 		size_t size = strip.size() * words;
-		if (part.commands.size() + size + 1 > PART_WORDS) {
-			parts.push_back(part);
-			part.commands.clear();
+		if (!commands || (commands->size() + size + 1 > PART_WORDS)) {
+			out->push_back({ group.bone, group.material, std::vector<u16>() });
+			commands = &out->back().commands;
 		}
-		part.commands.push_back((u16)(CMD_TRIANGLE_STRIP | ((image >= 0) ? VERTEX_T_N : VERTEX_D_N) | (size + 1)));
-		for (u32 v : strip) {
-			part.commands.insert(part.commands.end(), vertices[v].begin(), vertices[v].begin() + words);
+		commands->push_back((u16)(CMD_TRIANGLE_STRIP | ((image >= 0) ? VERTEX_T_N : VERTEX_D_N) | (size + 1)));
+		mJointWords += group.isJoint ? 1 : 0;
+		for (u32 no : strip) {
+			const WORDS &w = points[no]->first;
+			commands->insert(commands->end(), w.begin(), w.begin() + words);
+			if (!group.isJoint) {
+				continue;
+			}
+			const VERTEX &v = *vertices[no];
+			if (v.bone != group.bone) {
+				std::array<s16, 8> key;
+				key[0] = (s16)group.bone;
+				key[1] = (s16)v.bone;
+				PutPoint(&key[2], bones[v.bone].world, v.pos, v.nor, unit);
+				mPlaces[key].push_back(mJointWords + (s32)top);
+			}
+			mJointWords += words;
 		}
 		stat.vertices += (s32)strip.size();
-	}
-	if (!part.commands.empty()) {
-		parts.push_back(part);
 	}
 }
