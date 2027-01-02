@@ -43,15 +43,21 @@ struct MODELSTAT {
 	s32		outUV;				// 絵の外を指していて、端に寄せた頂点
 };
 
+// 動きの入っている glTF。モデルと同じファイルでもよい
+typedef std::vector<Glb *>	GLBLIST;
+
 class Model {
 public:
-	bool build(const Glb &glb);
+	// boneMax が 0 でなければ、ボーンをその数まで減らす。減らすボーンは、motions の中の動きを見て選ぶ。keeps の名前のボーンは残す
+	bool build(Glb *glb, s32 boneMax, const std::vector<std::string> &keeps, const GLBLIST &motions);
 
 	std::vector<MODELBONE>		bones;
 	std::vector<MODELMATERIAL>	materials;
 	std::vector<MODELPART>		parts;
 	double						unit;		// 頂点の座標の 1.0 が、何 m か
 	MODELSTAT					stat;
+	s32							sourceBones;	// 減らす前のボーンの数
+	double						reduceError;	// 減らしたことで、動いたときに頂点がずれる長さ（m。面積で重みを付けた平均の、一番悪いコマ）
 
 private:
 	struct VERTEX {
@@ -70,6 +76,7 @@ private:
 	void AddPrimitive(const Glb &glb, const GLBNODE &node, const GLBPRIMITIVE &prim, s32 nodeIndex);
 	void AddTriangle(s32 bone, s32 material, const VERTEX *vertices);
 	void CalcReach();
+	void ReduceBones(s32 boneMax, const std::vector<std::string> &keeps, const GLBLIST &motions);
 	void BuildPart(const Glb &glb, const GROUP &group);
 
 	std::vector<s32>	mBoneOf;			// ノードの番号 → ボーンの番号。なければ -1

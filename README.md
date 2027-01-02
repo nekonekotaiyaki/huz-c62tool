@@ -110,6 +110,10 @@ similar. Turn compression off when you export.
   `--motion=walk.glb`, as many as you like. Bones are matched by name.
 - Keys are removed while the error stays small. `--error=0.002` sets the allowed
   error in meters.
+- `--bones=24` reduces the bones to that number. All motions are examined, and the
+  bones whose merging into their parents causes the least error go first. This means
+  fewer matrices, smaller motion data and fewer seams at the joints. Use
+  `--keep=RightHand` for bones that must stay, such as hands that hold things.
 - Animated scale and morph targets are not converted.
 
 Contents of `.amdl` (all numbers are little-endian):
