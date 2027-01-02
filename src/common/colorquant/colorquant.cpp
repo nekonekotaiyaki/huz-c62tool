@@ -21,6 +21,8 @@
 //--------------------------------------------------------------------------------------------------
 ColorQuantizer::ColorQuantizer()
 {
+	// 0番だけが抜け色 
+	mKeyMask = 0xffffffff;
 }
 //--------------------------------------------------------------------------------------------------
 // ~ColorQuantizer
@@ -30,6 +32,17 @@ ColorQuantizer::ColorQuantizer()
 //--------------------------------------------------------------------------------------------------
 ColorQuantizer::~ColorQuantizer()
 {
+}
+//--------------------------------------------------------------------------------------------------
+// setKeyMask
+// Desc		: 抜け色になる番号を決める。番号のうち、マスクのビットが全部0のものは、色を割り当てない 
+//			: buildPalletesの前に呼ぶ。呼ばなければ、0番だけが抜け色 
+// Param	: マスク（0x0f なら、0、16、32、48……を使わない） 
+// Return	: なし 
+//--------------------------------------------------------------------------------------------------
+void ColorQuantizer::setKeyMask(u32 mask)
+{
+	mKeyMask = mask;
 }
 //--------------------------------------------------------------------------------------------------
 // addPixels
@@ -99,23 +112,33 @@ s32 ColorQuantizer::buildPalletes()
 	// 各種パレットを作成 
 	// 9bitから2bitまで 
 	s32 num[] = {1<<9, 1<<8, 1<<7, 1<<6, 1<<5, 1<<4, 1<<3, 1<<2};	
-	s32 availableColors = (s32)pixelVec.size();
 	u32 *clutTable[] = {mClut9, mClut8, mClut7, mClut6, mClut5, mClut4, mClut3, mClut2};
 	u32 numCluts = sizeof(num) / sizeof(u32);
 	for (s32 i = 0; i < numCluts; i++) {
-		s32 loopCount = std::min(num[i] - 1, availableColors);
 
-		// 0番は使わない 
-		clutTable[i][0] = CQ_UNUSED_COLOR;
+		// 抜け色になる番号は使わない（0番は、いつも使わない） 
+		s32 usable = 0;
+		for (s32 j = 0; j < num[i]; j++) {
+			if (!IsKeyIndex(j)) {
+				usable++;
+			}
+		}
 
-		// 1番から、num-1色を作る 
+		// 使える数だけ、色を作る 
 		ColorVec work = ColorVec(pixelVec);
-		s32 made = MedianCut(&clutTable[i][1], work, num[i] - 1);
+		std::vector<u32> made(usable);
+		s32 madeCount = MedianCut(made.data(), work, usable);
 
-		// 余った場合は、1番と同じ色で埋める 
-		// 最近傍は先に見つけた番号を選ぶので、選ばれない
-		for (s32 j = 1 + made; j < num[i]; j++) {
-			clutTable[i][j] = clutTable[i][1];
+		// 使える番号に、順番に入れる 
+		// 余った場合は、最初の色で埋める。最近傍は先に見つけた番号を選ぶので、選ばれない
+		s32 next = 0;
+		for (s32 j = 0; j < num[i]; j++) {
+			if (IsKeyIndex(j)) {
+				clutTable[i][j] = CQ_UNUSED_COLOR;
+				continue;
+			}
+			clutTable[i][j] = made[(next < madeCount) ? next : 0];
+			next++;
 		}
 	}
 	return (0);
@@ -164,8 +187,11 @@ u16 *ColorQuantizer::reduce16(
 			s32 d = 0x7fffffff;
 			u16 destIndex = 1;
 
-			// 0番は抜け色なので、1番から探す 
+			// 抜け色になる番号は、とばす。0番は、いつも抜け色なので、1番から探す 
 			for (s32 pltt = 1; pltt < num; pltt++) {
+				if (IsKeyIndex(pltt)) {
+					continue;
+				}
 				s32 dY = imgY - (u8)((clut[pltt] & 0x0000ff) >> 0);
 				s32 dU = imgU - (u8)((clut[pltt] & 0x00ff00) >> 8);
 				s32 dV = imgV - (u8)((clut[pltt] & 0xff0000) >> 16);

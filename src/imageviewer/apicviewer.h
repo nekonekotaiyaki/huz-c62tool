@@ -23,6 +23,7 @@ private:
 	s32 InitConstantBuffer(ID3D11Device *dev);
 	s32 InitTexture(ID3D11Device *dev);
 	s32 SetupRender(SDL_Window *window);
+	void SetKeyVisible(SDL_Window *window, bool isVisible);
 	void RenderFrame(
 		DirectX::XMMATRIX *world,
 		DirectX::XMMATRIX *view,
@@ -32,6 +33,8 @@ private:
 	u8	*mClut;
 	ID3D11Buffer	*mCB_VS;
 	ID3D11Buffer	*mCB_PS;
+	ID3D11Buffer	*mCB_View;
+	bool			mIsKeyVisible;	// 抜け色を、元の絵の色で見せるか 
 	ID3D11Texture2D				*mTex;
 	ID3D11ShaderResourceView	*mTexSRV;
 };

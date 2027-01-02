@@ -26,7 +26,7 @@ This repository builds the following executables:
 - `audioconv` — audio conversion tool
 - `movieconv` — movie conversion tool (requires ffmpeg, see below)
 - `cdmake` — CD Emulator (CDEM.INF → CDEM.CDE) builder, restored from the available documents
-- `imageviewer` — image/audio viewer (SDL2 + DirectX11)
+- `imageviewer` — image/audio viewer (SDL2 + DirectX11). The transparent color is shown in its original color so that it stands out. For HuC6273 pictures, the K key switches it to transparent
 
 ## Build Requirements
 

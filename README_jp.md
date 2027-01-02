@@ -26,7 +26,7 @@ Huz on HuC62 chipset Emulation System 用の、ユーティリティツール群
 - `audioconv` — 音声変換ツール
 - `movieconv` — 動画変換ツール(ffmpegが必要、下記参照)
 - `cdmake` — CD Emulator用のCDEファイル作成ツール(CDEM.INF → CDEM.CDE。入手できた資料から復元)
-- `imageviewer` — 画像/音声ビューア(SDL2 + DirectX11)
+- `imageviewer` — 画像/音声ビューア(SDL2 + DirectX11)。抜け色は、分かるように元の絵の色で表示する。HuC6273 の絵では、K キーで、抜いた表示と切り替える
 
 ## ビルド要件
 

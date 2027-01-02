@@ -78,8 +78,16 @@ s32 AuroraEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 	Image *yuvImg = ConvertFullColorToYuvImage(image24);
 
 	// カラーモードに合わせて減色する 
+	// I-Cカラーモードは、出力の下位4bitが全部0だと、HuC6261で透明になる（マニュアル）。
+	// Cの下位4bitが0の番号（0、16、32、48）は、Iによっては消えてしまうので、使わない 
 	ColorQuantizer cq;
-	cq.addPixels(yuvImg->data(), yuvImg->width(), yuvImg->height(), yuvImg->pitch(), 24);
+	if (mColorMode != APIC_CMODE_INDEX) {
+		cq.setKeyMask(0x0f);
+	}
+
+	// 元がパレット画像なら、0番は抜け色。テクセルが0なら、HuC6273は描かない 
+	u8 *mask = MakeKeyColorMask(image, yuvImg->width(), yuvImg->height());
+	cq.addPixels(yuvImg->data(), yuvImg->width(), yuvImg->height(), yuvImg->pitch(), 24, mask);
 	cq.buildPalletes();
 	u16 *reducedImg = cq.reduce16(
 		yuvImg->data(),
@@ -87,8 +95,10 @@ s32 AuroraEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 		yuvImg->height(),
 		yuvImg->pitch(),
 		24,
-		target_bpp);
+		target_bpp,
+		mask);
 	delete yuvImg;
+	delete[] mask;
 
 	// 2のべき乗でコピーしなおし 
 	u16 *outImg = nullptr;
@@ -118,6 +128,7 @@ s32 AuroraEncoder::exec(Image *image, Clut *clut, const char *outputfile)
 		s32 Cbits = target_bpp;
 		u32 *inYUV = cq.srcClut(target_bpp);
 		u16 *outYUV = GenerateGradClut(inYUV, Ibits, Cbits);
+		SetKeyColor(outYUV, image, clut);
 		outClut = new Clut((u8*)outYUV, 512, sizeof(u16), CLUT_FORMAT_YUV);
 	}
 	else {
