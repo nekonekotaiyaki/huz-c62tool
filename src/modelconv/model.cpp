@@ -53,6 +53,8 @@ bool Model::build(const Glb &glb)
 		return (false);
 	}
 
+	CalcReach();
+
 	// 座標の 1.0 の長さ。ボーンから一番遠い頂点が、ちょうど収まるようにする
 	unit = 0.0;
 	for (const GROUP &g : mGroups) {
@@ -108,6 +110,7 @@ void Model::BuildBones(const Glb &glb)
 				continue;
 			}
 			MODELBONE bone;
+			bone.reach = 0.0;
 			bone.name = glb.nodes[i].name;
 			bone.parent = (parent >= 0) ? mBoneOf[parent] : -1;
 			bone.world = mtxOrthonormal(glb.nodes[i].world);		// 拡大は、頂点のほうに入れてしまう
@@ -281,6 +284,23 @@ void Model::AddTriangle(s32 bone, s32 material, const VERTEX *vertices)
 		}
 	}
 	mGroups.push_back({ bone, material, std::vector<VERTEX>(vertices, vertices + 3) });
+}
+//--------------------------------------------------------------------------------------------------
+// CalcReach
+// Desc		: ボーンごとに、自分と子孫に付いている頂点のうち、一番遠いものまでの長さを求める。動きを間引くときの、目安にする
+// Param	: なし
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+void Model::CalcReach()
+{
+	for (const GROUP &g : mGroups) {
+		for (const VERTEX &v : g.vertices) {
+			for (s32 bone = g.bone; bone >= 0; bone = bones[bone].parent) {
+				const double *t = bones[bone].world.t;
+				bones[bone].reach = std::max(bones[bone].reach, vecLength(vecSub(v.pos, { t[0], t[1], t[2] })));
+			}
+		}
+	}
 }
 //--------------------------------------------------------------------------------------------------
 // BuildPart

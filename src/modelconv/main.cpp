@@ -6,15 +6,21 @@
 #include "common.h"
 #include "glb.h"
 #include "model.h"
+#include "motion.h"
 #include "output.h"
+#include <set>
 #include <stdio.h>
 
 #define	APP_NAME		("modelconv")
-#define	APP_VERSION		("0.01")
+#define	APP_VERSION		("0.02")
 #define	ERROR_MAX		(20)
+#define	MOTION_MAX		(64)		// --motion を並べられる数
+#define	TOLERANCE		(0.004)		// 動きを間引いてよいずれ。モデルの大きさに対する割合
 
 static std::string GetBaseName(const char *filename);
 static void PrintResult(const Glb &glb, const Model &model);
+static std::string GetMotionName(const std::string &name, std::set<std::string> *used);
+static bool ConvertMotions(const Model &model, Glb *glb, const std::string &base, const std::string &file, double tolerance, std::set<std::string> *used);
 
 //--------------------------------------------------------------------------------------------------
 // GetBaseName
@@ -75,6 +81,58 @@ static void PrintResult(const Glb &glb, const Model &model)
 	}
 }
 //--------------------------------------------------------------------------------------------------
+// GetMotionName
+// Desc		: 動きのファイルに付ける名前。英数字だけの名前なら、そのまま使う。ほかの動きと同じになるなら、後ろに番号を付ける
+// Param	: 動きの名前
+//			: もう使った名前。決めた名前を足す
+// Return	: 名前
+//--------------------------------------------------------------------------------------------------
+static std::string GetMotionName(const std::string &name, std::set<std::string> *used)
+{
+	bool isOk = !name.empty();
+	for (char c : name) {
+		isOk = isOk && (((c >= '0') && (c <= '9')) || ((c >= 'A') && (c <= 'Z')) || ((c >= 'a') && (c <= 'z')) || (c == '_') || (c == '-'));
+	}
+	const std::string head = isOk ? name : std::string("motion");
+	std::string result = head;
+	for (s32 i = 2; !used->insert(result).second; i++) {
+		result = head + std::to_string(i);
+	}
+	return (result);
+}
+//--------------------------------------------------------------------------------------------------
+// ConvertMotions
+// Desc		: glTF に入っている動きを、全部変換する
+// Param	: モデル
+//			: 動きが入っている glTF
+//			: 出力する名前（拡張子なし）
+//			: 動きだけのファイルなら、その名前（拡張子なし）。中の動きが1つなら、これを動きの名前にする。モデルの中の動きなら空
+//			: ずれの上限（m）
+//			: もう使った名前
+// Return	: できれば true
+//--------------------------------------------------------------------------------------------------
+static bool ConvertMotions(const Model &model, Glb *glb, const std::string &base, const std::string &file, double tolerance, std::set<std::string> *used)
+{
+	for (const GLBANIMATION &a : glb->animations) {
+		Motion motion;
+		const bool isFile = !file.empty() && (glb->animations.size() == 1);
+		const std::string name = GetMotionName(isFile ? file.substr(file.find_last_of("/\\") + 1) : a.name, used);
+		if (!motion.build(model, glb, a, tolerance) || !outputMotion(motion, base + "_" + name + ".amot")) {
+			return (false);
+		}
+		size_t keys = 0;
+		for (const MOTIONTRACK &t : motion.tracks) {
+			keys += t.rotates.size() + t.moves.size();
+		}
+		printf("  motion %s: %.2f s, bones %d, keys %d (every frame: %d)\n",
+			name.c_str(), (double)motion.length / MOTION_RATE, (int)motion.tracks.size(), (int)keys, motion.sampleCount);
+		if (motion.missing > 0) {
+			printf("  warning: %d bones are not in the motion. They keep the rest pose.\n", motion.missing);
+		}
+	}
+	return (true);
+}
+//--------------------------------------------------------------------------------------------------
 // main
 // Desc		: エントリ
 // Param	: 引数の数
@@ -86,9 +144,11 @@ int main(int argc, char *argv[])
 {
 	struct arg_lit *help = arg_lit0("h", "help", "show this help");
 	struct arg_str *output = arg_str0("o", NULL, "<file>", "output filename (without extension)");
+	struct arg_dbl *error = arg_dbl0(NULL, "error", "<m>", "allowed error of motion in meters (default: 0.4% of the model size)");
+	struct arg_file *motion = arg_filen(NULL, "motion", "<file.glb>", 0, MOTION_MAX, "read motions from another file. Bones are matched by name");
 	struct arg_file *input = arg_file1(NULL, NULL, "<file.glb>", "input model (glTF 2.0 binary)");
 	struct arg_end *end = arg_end(ERROR_MAX);
-	void *table[] = { output, help, input, end };
+	void *table[] = { output, error, motion, help, input, end };
 	int result = -1;
 
 	int errors = arg_parse(argc, argv, table);
@@ -108,7 +168,19 @@ int main(int argc, char *argv[])
 		Model model;
 		if (glb.load(input->filename[0]) && model.build(glb) && outputModel(model, base) && outputImages(glb, base)) {
 			PrintResult(glb, model);
-			result = 0;
+
+			double size = 0.0;
+			for (const MODELBONE &b : model.bones) {
+				size = (b.reach > size) ? b.reach : size;
+			}
+			double tolerance = (error->count > 0) ? error->dval[0] : (size * TOLERANCE);
+			std::set<std::string> used;
+			bool isOk = ConvertMotions(model, &glb, base, "", tolerance, &used);
+			for (s32 i = 0; isOk && (i < motion->count); i++) {
+				Glb other;
+				isOk = other.load(motion->filename[i]) && ConvertMotions(model, &other, base, GetBaseName(motion->filename[i]), tolerance, &used);
+			}
+			result = isOk ? 0 : -1;
 		}
 	}
 	arg_freetable(table, sizeof(table) / sizeof(table[0]));

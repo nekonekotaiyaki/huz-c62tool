@@ -245,6 +245,31 @@ MTX mtxNormal(const MTX &a)
 	return (out);
 }
 //--------------------------------------------------------------------------------------------------
+// quatSlerp
+// Desc		: 2つの向きの間を、同じ速さで回る向きを求める。近いほうへ回る
+// Param	: a
+//			: b
+//			: 割合（0〜1）
+// Return	: 長さが1のクォータニオン
+//--------------------------------------------------------------------------------------------------
+QUAT quatSlerp(const QUAT &a, const QUAT &b, double rate)
+{
+	double dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+	double sign = (dot < 0) ? -1.0 : 1.0;
+	dot = fabs(dot);
+	double s0 = 1.0 - rate;
+	double s1 = rate;
+	if (dot < 0.9995) {
+		double angle = acos(dot);
+		s0 = sin(angle * s0) / sin(angle);
+		s1 = sin(angle * s1) / sin(angle);
+	}
+	s1 *= sign;
+	QUAT q = { a.x * s0 + b.x * s1, a.y * s0 + b.y * s1, a.z * s0 + b.z * s1, a.w * s0 + b.w * s1 };
+	double n = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+	return ((n < TINY) ? a : QUAT { q.x / n, q.y / n, q.z / n, q.w / n });
+}
+//--------------------------------------------------------------------------------------------------
 // mtxToQuat
 // Desc		: 向きだけの行列を、クォータニオンにする
 // Param	: 行列
