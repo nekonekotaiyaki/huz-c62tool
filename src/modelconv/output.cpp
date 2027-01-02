@@ -12,6 +12,7 @@
 #define	QUAT_ONE		(32767.0)
 #define	NO_IMAGE		(0xffff)
 #define	COUNT_MAX		(0xffff)
+#define	HEAD_BYTES		(16)
 
 static void Put16(std::vector<u8> *out, s32 v);
 static void Put32(std::vector<u8> *out, s32 v);
@@ -90,15 +91,32 @@ bool outputModel(const Model &model, const std::string &base)
 		return (false);
 	}
 
+	// ボーンの名前。1つ目は空で、名前のないものが使う。長すぎて入らない名前も、空にする
+	std::vector<u8> names(1, 0);
+	std::vector<s32> nameAt;
+	for (const MODELBONE &b : model.bones) {
+		bool isOk = !b.name.empty() && (names.size() + b.name.size() < COUNT_MAX);
+		nameAt.push_back(isOk ? (s32)names.size() : 0);
+		if (isOk) {
+			names.insert(names.end(), b.name.begin(), b.name.end());
+			names.push_back(0);
+		}
+	}
+	if ((names.size() & 1) != 0) {
+		names.push_back(0);
+	}
+
 	std::vector<u8> body;
 	Put32(&body, Round(model.unit * LENGTH_ONE));
-	Put32(&body, 0);
+	size_t nameTop = body.size();
+	Put32(&body, 0);			// 名前の場所。後で入れる
 
 	// ボーン
-	for (const MODELBONE &b : model.bones) {
+	for (size_t i = 0; i < model.bones.size(); i++) {
+		const MODELBONE &b = model.bones[i];
 		QUAT q = mtxToQuat(b.local);
 		Put16(&body, b.parent);
-		Put16(&body, 0);
+		Put16(&body, nameAt[i]);
 		for (double v : { q.x, q.y, q.z, q.w }) {
 			Put16(&body, Round(v * QUAT_ONE));
 		}
@@ -130,6 +148,11 @@ bool outputModel(const Model &model, const std::string &base)
 			Put16(&body, word);
 		}
 	}
+
+	std::vector<u8> top;
+	Put32(&top, (s32)body.size() + HEAD_BYTES);
+	std::copy(top.begin(), top.end(), body.begin() + nameTop);
+	body.insert(body.end(), names.begin(), names.end());
 
 	std::vector<u8> file;
 	Put16(&file, C62IMG_TYPE_AMDL);

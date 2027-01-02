@@ -117,11 +117,12 @@ Contents of `.amdl` (all numbers are little-endian):
 | Order | Contents |
 |---|---|
 | Header (16 bytes) | type (25), 0, number of bones, number of materials, number of parts, 0 (2 bytes each), number of bytes that follow (4 bytes) |
-| Scale (8 bytes) | length of 1.0 in vertex coordinates (4 bytes, 1 m = 65536), 0 (4 bytes) |
-| Bones (24 bytes each) | parent (2 bytes, -1 if none), 0 (2 bytes), rotation from the parent (quaternion x y z w, 2 bytes each, 1.0 = 32767), position from the parent (x y z, 4 bytes each, 1 m = 65536). A parent always comes first |
+| Scale (8 bytes) | length of 1.0 in vertex coordinates (4 bytes, 1 m = 65536), place of the bone names (4 bytes, counted in bytes from the top of the file) |
+| Bones (24 bytes each) | parent (2 bytes, -1 if none), name (2 bytes, counted in bytes from the place of the names), rotation from the parent (quaternion x y z w, 2 bytes each, 1.0 = 32767), position from the parent (x y z, 4 bytes each, 1 m = 65536). A parent always comes first |
 | Materials (8 bytes each) | picture number (2 bytes, 0xFFFF if none), 0 (2 bytes), color (R G B A, 1 byte each) |
 | Parts (12 bytes each) | bone, material (2 bytes each), start and length of the commands (4 bytes each, counted in 2-byte words) |
 | Commands | triangle strips. `u v x y z nx ny nz` with a picture, `x y z nx ny nz` without one. Coordinates are seen from the bone |
+| Names | bone names (UTF-8), each ended by 0 |
 
 Contents of `.amot` (time is in 1/60 second):
 

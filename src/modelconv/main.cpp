@@ -12,7 +12,7 @@
 #include <stdio.h>
 
 #define	APP_NAME		("modelconv")
-#define	APP_VERSION		("0.02")
+#define	APP_VERSION		("0.03")
 #define	ERROR_MAX		(20)
 #define	MOTION_MAX		(64)		// --motion を並べられる数
 #define	TOLERANCE		(0.004)		// 動きを間引いてよいずれ。モデルの大きさに対する割合
