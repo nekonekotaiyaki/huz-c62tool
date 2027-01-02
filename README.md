@@ -14,7 +14,7 @@ This is an unofficial project made by fans. It is not affiliated with, endorsed 
 | [huz-c62env](https://github.com/nekonekotaiyaki/huz-c62env) | ROMs, configuration templates, and `make_huz.sh`, which collects everything | GPLv3 or later |
 | [huz-c62dev](https://github.com/nekonekotaiyaki/huz-c62dev) | Development tools (compiler, assembler, linker, debugger) | GPLv3 or later |
 | [huz-c62sdk](https://github.com/nekonekotaiyaki/huz-c62sdk) | Libraries, headers and sample games that go into your game | zlib |
-| **huz-c62tool** | Image, audio and movie converters, and the CD image builder | GPLv3 or later |
+| **huz-c62tool** | Image, audio, movie and 3D model converters, and the CD image builder | GPLv3 or later |
 
 To play or to write a game, start from [huz-c62env](https://github.com/nekonekotaiyaki/huz-c62env): its `make_huz.sh` collects the output of every repository into one `huz/` folder that is ready to use.
 
@@ -25,6 +25,7 @@ This repository builds the following executables:
 - `imageconv` — image conversion tool
 - `audioconv` — audio conversion tool
 - `movieconv` — movie conversion tool (requires ffmpeg, see below)
+- `modelconv` — 3D model converter (glTF `.glb` → `.amdl` for HuC6273)
 - `cdmake` — CD Emulator (CDEM.INF → CDEM.CDE) builder, restored from the available documents
 - `imageviewer` — image/audio viewer (SDL2 + DirectX11). The transparent color is shown in its original color so that it stands out. For HuC6273 pictures, the K key switches it to transparent
 
@@ -57,8 +58,8 @@ and make sure `ffmpeg` is available on your `PATH`.
 
 - Download: https://ffmpeg.org/download.html
 
-Other tools (`imageconv`, `audioconv`, `cdmake`, `imageviewer`) do not require
-ffmpeg.
+Other tools (`imageconv`, `audioconv`, `modelconv`, `cdmake`, `imageviewer`) do
+not require ffmpeg.
 
 ## Building
 
@@ -85,6 +86,38 @@ mode = 1
 
 The contents are original to this project and free to use. The BIOS ROM of
 huz-c62env boots only CDs that contain it.
+
+### Converting a 3D model (modelconv)
+
+```bash
+modelconv model.glb
+```
+
+This writes `model.amdl` and the pictures stored in the model (`model_0.png`
+and so on). The input is a binary glTF file (`.glb`), exported from Blender or
+similar. Turn compression off when you export.
+
+- Triangles are split into parts by bone and material, and joined into triangle
+  strips. HuC6273 cannot change the matrix in the middle of a strip, so each
+  triangle follows the one bone that pulls it most.
+- Each part is a ready-made list of HuC6273 commands. Put it in the texture
+  memory and run it as a macro. There is no end word (`0xBEEF`).
+- Pictures can be up to 256x256. A texture that repeats inside one triangle is
+  not supported.
+- Pictures are only taken out as they are. Convert them to BMP, then to `.apic`
+  with `imageconv`.
+- Animation is not converted yet.
+
+Contents of `.amdl` (all numbers are little-endian):
+
+| Order | Contents |
+|---|---|
+| Header (16 bytes) | type (25), 0, number of bones, number of materials, number of parts, 0 (2 bytes each), number of bytes that follow (4 bytes) |
+| Scale (8 bytes) | length of 1.0 in vertex coordinates (4 bytes, 1 m = 65536), 0 (4 bytes) |
+| Bones (24 bytes each) | parent (2 bytes, -1 if none), 0 (2 bytes), rotation from the parent (quaternion x y z w, 2 bytes each, 1.0 = 32767), position from the parent (x y z, 4 bytes each, 1 m = 65536). A parent always comes first |
+| Materials (8 bytes each) | picture number (2 bytes, 0xFFFF if none), 0 (2 bytes), color (R G B A, 1 byte each) |
+| Parts (12 bytes each) | bone, material (2 bytes each), start and length of the commands (4 bytes each, counted in 2-byte words) |
+| Commands | triangle strips. `u v x y z nx ny nz` with a picture, `x y z nx ny nz` without one. Coordinates are seen from the bone |
 
 ### Linking notes
 
