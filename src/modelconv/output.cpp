@@ -143,6 +143,64 @@ bool outputModel(const Model &model, const std::string &base)
 	return (WriteFile(base + ".amdl", file.data(), file.size()));
 }
 //--------------------------------------------------------------------------------------------------
+// outputMotion
+// Desc		: 動きを書く。形は README_jp.md の「.amot」
+// Param	: 動き
+//			: ファイル名
+// Return	: 書ければ true
+//--------------------------------------------------------------------------------------------------
+bool outputMotion(const Motion &motion, const std::string &filename)
+{
+	size_t rotateCount = 0;
+	size_t moveCount = 0;
+	std::vector<u8> index, rotates, moves;
+	auto rate = [](s32 now, s32 next) {			// 次のキーまでの長さの、逆数
+		return ((next > now) ? Round(32768.0 / (next - now)) : 0);
+	};
+	for (const MOTIONTRACK &t : motion.tracks) {
+		Put16(&index, t.bone);
+		Put16(&index, (s32)t.rotates.size());
+		Put16(&index, (s32)t.moves.size());
+		Put16(&index, 0);
+		Put32(&index, (s32)rotateCount);
+		Put32(&index, (s32)moveCount);
+		for (size_t i = 0; i < t.rotates.size(); i++) {
+			s32 now = t.rotates[i].time;
+			Put16(&rotates, now);
+			Put16(&rotates, rate(now, (i + 1 < t.rotates.size()) ? t.rotates[i + 1].time : now));
+			for (s32 j = 0; j < 4; j++) {
+				Put16(&rotates, t.rotates[i].q[j]);
+			}
+		}
+		for (size_t i = 0; i < t.moves.size(); i++) {
+			s32 now = t.moves[i].time;
+			Put16(&moves, now);
+			Put16(&moves, rate(now, (i + 1 < t.moves.size()) ? t.moves[i + 1].time : now));
+			for (s32 j = 0; j < 3; j++) {
+				Put32(&moves, t.moves[i].t[j]);
+			}
+		}
+		rotateCount += t.rotates.size();
+		moveCount += t.moves.size();
+	}
+	// 位置のキーは4バイトの数なので、4の倍数の所から始める
+	if ((rotates.size() & 2) != 0) {
+		Put16(&rotates, 0);
+	}
+
+	std::vector<u8> file;
+	Put16(&file, C62IMG_TYPE_AMOT);
+	Put16(&file, 0);
+	Put16(&file, (s32)motion.tracks.size());
+	Put16(&file, motion.length);
+	Put32(&file, (s32)rotateCount);
+	Put32(&file, (s32)(index.size() + rotates.size() + moves.size()));
+	file.insert(file.end(), index.begin(), index.end());
+	file.insert(file.end(), rotates.begin(), rotates.end());
+	file.insert(file.end(), moves.begin(), moves.end());
+	return (WriteFile(filename, file.data(), file.size()));
+}
+//--------------------------------------------------------------------------------------------------
 // outputImages
 // Desc		: 中に入っていた絵を、そのまま取り出す。名前は番号にする（材質が、番号で指しているため）
 // Param	: 読んだ glTF

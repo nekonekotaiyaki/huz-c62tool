@@ -37,6 +37,7 @@ double mtxDeterminant(const MTX &a);
 VEC3 mtxPoint(const MTX &a, const VEC3 &p);
 VEC3 mtxVector(const MTX &a, const VEC3 &v);		// 向きだけ
 MTX mtxNormal(const MTX &a);			// 法線を動かすための行列。歪んだ拡大でも、面に垂直なままになる
+QUAT quatSlerp(const QUAT &a, const QUAT &b, double rate);
 QUAT mtxToQuat(const MTX &a);			// 向きだけの行列から
 
 #endif	// __MODELCONV_VECMATH_H__

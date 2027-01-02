@@ -16,6 +16,7 @@ struct MODELBONE {
 	s32			parent;			// なければ -1
 	MTX			local;			// 親から見た、向きと位置（休みの姿勢）
 	MTX			world;
+	double		reach;			// このボーンを回したときに動く、一番遠い頂点までの長さ（休みの姿勢で測る）
 };
 
 // 材質
@@ -68,6 +69,7 @@ private:
 	void BuildGroups(const Glb &glb);
 	void AddPrimitive(const Glb &glb, const GLBNODE &node, const GLBPRIMITIVE &prim, s32 nodeIndex);
 	void AddTriangle(s32 bone, s32 material, const VERTEX *vertices);
+	void CalcReach();
 	void BuildPart(const Glb &glb, const GROUP &group);
 
 	std::vector<s32>	mBoneOf;			// ノードの番号 → ボーンの番号。なければ -1

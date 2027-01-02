@@ -29,6 +29,7 @@
 
 static u32 Get32(const u8 *p);
 static void GetImageSize(GLBIMAGE *image);
+static void SampleChannel(double *out, const GLBCHANNEL &c, double time);
 
 //--------------------------------------------------------------------------------------------------
 // Get32
@@ -128,7 +129,7 @@ bool Glb::load(const char *filename)
 		fprintf(stderr, "not supported extension: %s (turn off compression when you export)\n", required[0].string().c_str());
 		return (false);
 	}
-	return (LoadNodes() && LoadImages() && LoadMaterials() && LoadMeshes() && LoadSkins());
+	return (LoadNodes() && LoadImages() && LoadMaterials() && LoadMeshes() && LoadSkins() && LoadAnimations());
 }
 //--------------------------------------------------------------------------------------------------
 // ReadAccessor
@@ -243,6 +244,7 @@ bool Glb::LoadNodes()
 		node->name = src["name"].string();
 		node->mesh = src["mesh"].integer();
 		node->skin = src["skin"].integer();
+		mIsMatrix.push_back(src.has("matrix") ? 1 : 0);
 		if (src.has("matrix")) {
 			const Json &m = src["matrix"];
 			for (size_t r = 0; r < 3; r++) {
@@ -256,10 +258,10 @@ bool Glb::LoadNodes()
 			const Json &t = src["translation"];
 			const Json &r = src["rotation"];
 			const Json &s = src["scale"];
-			node->local = mtxFromTRS(
-				{ t[0].number(0), t[1].number(0), t[2].number(0) },
-				{ r[0].number(0), r[1].number(0), r[2].number(0), r[3].number(1) },
-				{ s[0].number(1), s[1].number(1), s[2].number(1) });
+			node->translation = { t[0].number(0), t[1].number(0), t[2].number(0) };
+			node->rotation = { r[0].number(0), r[1].number(0), r[2].number(0), r[3].number(1) };
+			node->scale = { s[0].number(1), s[1].number(1), s[2].number(1) };
+			node->local = mtxFromTRS(node->translation, node->rotation, node->scale);
 		}
 		const Json &children = src["children"];
 		for (size_t j = 0; j < children.size(); j++) {
@@ -271,6 +273,16 @@ bool Glb::LoadNodes()
 			nodes[child].parent = (s32)i;
 		}
 	}
+	return (CalcWorldAll());
+}
+//--------------------------------------------------------------------------------------------------
+// CalcWorldAll
+// Desc		: 全部のノードの、親から順に掛けた行列を求める
+// Param	: なし
+// Return	: 輪になっていなければ true
+//--------------------------------------------------------------------------------------------------
+bool Glb::CalcWorldAll()
+{
 	std::vector<u8> state(nodes.size(), 0);
 	for (size_t i = 0; i < nodes.size(); i++) {
 		if (!CalcWorld((s32)i, &state)) {
@@ -278,6 +290,154 @@ bool Glb::LoadNodes()
 		}
 	}
 	return (true);
+}
+//--------------------------------------------------------------------------------------------------
+// LoadAnimations
+// Desc		: 動きを読む。形だけで変わる動き（モーフ）は、読まない
+// Param	: なし
+// Return	: 読めれば true
+//--------------------------------------------------------------------------------------------------
+bool Glb::LoadAnimations()
+{
+	static const struct {
+		const char	*name;
+		s32			path;
+		s32			components;
+	} paths[] = {
+		{ "translation", GLBPATH_TRANSLATION, 3 }, { "rotation", GLBPATH_ROTATION, 4 }, { "scale", GLBPATH_SCALE, 3 },
+	};
+	const Json &list = mJson["animations"];
+	for (size_t i = 0; i < list.size(); i++) {
+		GLBANIMATION animation;
+		animation.name = list[i]["name"].string();
+		animation.length = 0.0;
+		const Json &channels = list[i]["channels"];
+		for (size_t j = 0; j < channels.size(); j++) {
+			const Json &target = channels[j]["target"];
+			const Json &sampler = list[i]["samplers"][(size_t)channels[j]["sampler"].integer()];
+			for (const auto &p : paths) {
+				if (target["path"].string() != p.name) {
+					continue;
+				}
+				GLBCHANNEL c;
+				c.node = target["node"].integer();
+				c.path = (GLBPATH)p.path;
+				c.curve = GLBCURVE_LINEAR;
+				if (sampler["interpolation"].string() == "STEP") {
+					c.curve = GLBCURVE_STEP;
+				}
+				else if (sampler["interpolation"].string() == "CUBICSPLINE") {
+					c.curve = GLBCURVE_CUBIC;
+				}
+				bool isOk = ReadAccessor(&c.times, sampler["input"].integer(), 1) && ReadAccessor(&c.values, sampler["output"].integer(), p.components);
+				size_t need = c.times.size() * p.components * ((c.curve == GLBCURVE_CUBIC) ? 3 : 1);
+				isOk = isOk && !c.times.empty() && (c.values.size() == need) && (c.node >= 0) && (c.node < (s32)nodes.size());
+				for (size_t k = 0; isOk && (k < c.times.size()); k++) {
+					isOk = (c.times[k] >= ((k > 0) ? c.times[k - 1] : 0.0));
+				}
+				if (!isOk) {
+					fprintf(stderr, "animation is broken: %s\n", animation.name.c_str());
+					return (false);
+				}
+				if (c.times.back() > animation.length) {
+					animation.length = c.times.back();
+				}
+				animation.channels.push_back(c);
+			}
+		}
+		animations.push_back(animation);
+	}
+	return (true);
+}
+//--------------------------------------------------------------------------------------------------
+// SampleChannel
+// Desc		: 動きの、ある時刻の値を求める
+// Param	: 出力先（3つか4つ）
+//			: 動き
+//			: 秒
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+static void SampleChannel(double *out, const GLBCHANNEL &c, double time)
+{
+	const size_t n = (c.path == GLBPATH_ROTATION) ? 4 : 3;
+	const size_t stride = n * ((c.curve == GLBCURVE_CUBIC) ? 3 : 1);
+	const size_t skip = (c.curve == GLBCURVE_CUBIC) ? n : 0;
+	size_t next = 0;
+	while ((next < c.times.size()) && (c.times[next] <= time)) {
+		next++;
+	}
+	size_t now = (next > 0) ? (next - 1) : 0;
+	const double *a = &c.values[now * stride + skip];
+	for (size_t i = 0; i < n; i++) {
+		out[i] = a[i];
+	}
+	if ((next == 0) || (next >= c.times.size()) || (c.curve == GLBCURVE_STEP)) {
+		return;			// 最初のキーより前と、最後のキーより後ろは、そのキーのまま
+	}
+	const double *b = &c.values[next * stride + skip];
+	double length = c.times[next] - c.times[now];
+	double t = (time - c.times[now]) / length;
+	if (c.curve == GLBCURVE_CUBIC) {
+		for (size_t i = 0; i < n; i++) {
+			double leave = a[n + i] * length;			// a から出る傾き
+			double enter = (b - n)[i] * length;			// b に入る傾き
+			out[i] = (2 * t * t * t - 3 * t * t + 1) * a[i] + (t * t * t - 2 * t * t + t) * leave
+				+ (-2 * t * t * t + 3 * t * t) * b[i] + (t * t * t - t * t) * enter;
+		}
+	}
+	else if (c.path == GLBPATH_ROTATION) {
+		QUAT q = quatSlerp({ a[0], a[1], a[2], a[3] }, { b[0], b[1], b[2], b[3] }, t);
+		out[0] = q.x;
+		out[1] = q.y;
+		out[2] = q.z;
+		out[3] = q.w;
+	}
+	else {
+		for (size_t i = 0; i < n; i++) {
+			out[i] = a[i] + (b[i] - a[i]) * t;
+		}
+	}
+}
+//--------------------------------------------------------------------------------------------------
+// pose
+// Desc		: 動きの、ある時刻の姿勢を求めて、ノードの world に入れる。動いていないノードは、休みの姿勢になる
+// Param	: 動き
+//			: 秒
+// Return	: 求まれば true
+//--------------------------------------------------------------------------------------------------
+bool Glb::pose(const GLBANIMATION &animation, double time)
+{
+	struct TRS {
+		VEC3	translation;
+		QUAT	rotation;
+		VEC3	scale;
+	};
+	std::vector<TRS> now;
+	for (const GLBNODE &node : nodes) {
+		now.push_back({ node.translation, node.rotation, node.scale });
+	}
+	std::vector<u8> isMoved(nodes.size(), 0);
+	for (const GLBCHANNEL &c : animation.channels) {
+		double v[4];
+		SampleChannel(v, c, time);
+		isMoved[c.node] = 1;
+		if (c.path == GLBPATH_ROTATION) {
+			now[c.node].rotation = { v[0], v[1], v[2], v[3] };
+		}
+		else if (c.path == GLBPATH_TRANSLATION) {
+			now[c.node].translation = { v[0], v[1], v[2] };
+		}
+		else {
+			now[c.node].scale = { v[0], v[1], v[2] };
+		}
+	}
+	for (size_t i = 0; i < nodes.size(); i++) {
+		if (!mIsMatrix[i]) {
+			nodes[i].local = isMoved[i] ? mtxFromTRS(now[i].translation, now[i].rotation, now[i].scale)
+				: mtxFromTRS(nodes[i].translation, nodes[i].rotation, nodes[i].scale);
+		}
+	}
+	return (CalcWorldAll());
 }
 //--------------------------------------------------------------------------------------------------
 // LoadImages

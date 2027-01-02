@@ -13,6 +13,8 @@ add_executable(modelconv
 	strip.cpp
 	model.h
 	model.cpp
+	motion.h
+	motion.cpp
 	output.h
 	output.cpp
 )

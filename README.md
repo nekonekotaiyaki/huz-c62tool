@@ -25,7 +25,7 @@ This repository builds the following executables:
 - `imageconv` — image conversion tool
 - `audioconv` — audio conversion tool
 - `movieconv` — movie conversion tool (requires ffmpeg, see below)
-- `modelconv` — 3D model converter (glTF `.glb` → `.amdl` for HuC6273)
+- `modelconv` — 3D model converter (glTF `.glb` → `.amdl` and `.amot` for HuC6273)
 - `cdmake` — CD Emulator (CDEM.INF → CDEM.CDE) builder, restored from the available documents
 - `imageviewer` — image/audio viewer (SDL2 + DirectX11). The transparent color is shown in its original color so that it stands out. For HuC6273 pictures, the K key switches it to transparent
 
@@ -106,7 +106,11 @@ similar. Turn compression off when you export.
   not supported.
 - Pictures are only taken out as they are. Convert them to BMP, then to `.apic`
   with `imageconv`.
-- Animation is not converted yet.
+- Each animation becomes one `.amot`. Animations in other files can be added with
+  `--motion=walk.glb`, as many as you like. Bones are matched by name.
+- Keys are removed while the error stays small. `--error=0.002` sets the allowed
+  error in meters.
+- Animated scale and morph targets are not converted.
 
 Contents of `.amdl` (all numbers are little-endian):
 
@@ -118,6 +122,19 @@ Contents of `.amdl` (all numbers are little-endian):
 | Materials (8 bytes each) | picture number (2 bytes, 0xFFFF if none), 0 (2 bytes), color (R G B A, 1 byte each) |
 | Parts (12 bytes each) | bone, material (2 bytes each), start and length of the commands (4 bytes each, counted in 2-byte words) |
 | Commands | triangle strips. `u v x y z nx ny nz` with a picture, `x y z nx ny nz` without one. Coordinates are seen from the bone |
+
+Contents of `.amot` (time is in 1/60 second):
+
+| Order | Contents |
+|---|---|
+| Header (16 bytes) | type (24), 0, number of moving bones, length (2 bytes each), number of rotation keys, number of bytes that follow (4 bytes each) |
+| Index (16 bytes each) | bone, number of rotation keys, number of position keys, 0 (2 bytes each), first rotation key, first position key (4 bytes each) |
+| Rotation keys (12 bytes each) | time, reciprocal of the time to the next key (1.0 = 32768, 0 for the last key), rotation from the parent (quaternion x y z w, 1.0 = 32767) (2 bytes each) |
+| Position keys (16 bytes each) | time, reciprocal of the time to the next key (2 bytes each), position from the parent (x y z, 4 bytes each, 1 m = 65536). Starts on a 4-byte boundary |
+
+Between two keys, use `a + (b - a) * (now - time of a) * reciprocal`. No division
+is needed. Rotations are mixed in the same way and do not have to be normalized:
+the keys are placed with that error taken into account.
 
 ### Linking notes
 
