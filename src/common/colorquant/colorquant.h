@@ -13,6 +13,7 @@ class ColorQuantizer {
 public:
 	ColorQuantizer();
 	virtual ~ColorQuantizer();
+	void setKeyMask(u32 mask);
 	s32 addPixels(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, const u8 *mask=nullptr);
 	s32 buildPalletes();
 	u16 *reduce16(u8 *img, u32 w, u32 h, u32 pitch, u16 bpp, u8 target_bpp, const u8 *mask=nullptr);
@@ -20,6 +21,11 @@ public:
 	u32 *srcClut(u8 bpp);
 
 private:
+	// 抜け色になってしまう番号か 
+	inline bool IsKeyIndex(u32 index) {
+		return ((index & mKeyMask) == 0);
+	}
+
 	typedef std::vector<std::pair<u32,u32> > ColorVec;	// 色、出現回数
 	s32 MedianCut(u32 *out, ColorVec &colors, s32 k);
 	s32 WidestAxis(const ColorVec &colors, s32 begin, s32 end, s32 *extent);
@@ -33,6 +39,7 @@ private:
 		return ((color >> (axis * 8)) & 0xff);
 	}
 
+	u32	mKeyMask;	// 番号のうち、このビットが全部0のものは使わない 
 	std::map<u32, u32>	mPixelBuff;	// YUV844の色→出現回数 
 
 	u32	mClut9[1<<9];

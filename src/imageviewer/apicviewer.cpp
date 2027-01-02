@@ -39,6 +39,12 @@ struct PSCB {
 	u32 Clut[512 / 2];
 };
 
+// ps用定数バッファ（見せ方） 
+struct VIEWCB {
+	u32 IsKeyVisible;
+	u32 Padding[3];
+};
+
 static const char *VsCode = R"(
 // 定数バッファ 
 cbuffer ConstBuff : register(b0) {
@@ -102,6 +108,9 @@ cbuffer ConstBuff : register(b0) {
 	uint	C_bits;
 	uint4	Clut[512 / 8];
 };
+cbuffer ViewBuff : register(b1) {
+	uint	IsKeyVisible;
+};
 
 struct PS_INPUT {
 	float4	Position : SV_POSITION;
@@ -118,6 +127,13 @@ float4 main(PS_INPUT Input) : SV_Target
 	// テクスチャデータ取得  
 	int2 uv = int2(Input.TexUV.xy);
 	int tbuff = gTBuff.Load(int3(uv, 0));
+
+	// 抜け色。テクセルが0なら、HuC6273は描かない。
+	// 抜け色だと分かるように、はじめは、元の絵の色（パレットの0番）で見せる 
+	bool isKey = (tbuff == 0);
+	if (isKey && (IsKeyVisible == 0)) {
+		discard;
+	}
 	
 	// ライトを反映  
 	uint I = 0;
@@ -132,6 +148,17 @@ float4 main(PS_INPUT Input) : SV_Target
 	// 色 
 	//I = 7;
 	IC = (I << C_bits) | C;
+
+	// 抜け色には、光を当てない 
+	if (isKey) {
+		IC = 0;
+	}
+
+	// I-Cカラーモードは、下位4bitが全部0だと、HuC6261で透明になる。
+	// 抜け色と違って、絵を作るときの間違いなので、いつも穴のまま見せる 
+	else if ((I_bits > 0) && ((IC & 15) == 0)) {
+		discard;
+	}
 
 	// YUV844
 	uint regIdx = IC >> 3; // ÷8
@@ -178,6 +205,8 @@ ApicViewer::ApicViewer(u8 *img, u8 *clut, const char *appName, const char *versi
 	// 定数バッファ 
 	mCB_VS = nullptr;
 	mCB_PS = nullptr;
+	mCB_View = nullptr;
+	mIsKeyVisible = true;
 
 	// テクスチャ 
 	mTex = nullptr;
@@ -196,6 +225,9 @@ ApicViewer::~ApicViewer()
 	}
 	if (mCB_PS) {
 		mCB_PS->Release();
+	}
+	if (mCB_View) {
+		mCB_View->Release();
 	}
 	if (mTexSRV) {
 		mTexSRV->Release();
@@ -260,10 +292,14 @@ s32 ApicViewer::show()
 	SDL_Event ev;
 	u32 startTime = SDL_GetTicks();
 	float angle = 0.0f;
+	SetKeyVisible(window, true);
 	while (running) {
 		if (SDL_PollEvent(&ev)) {
 			if (ev.type == SDL_QUIT) {
 				running = false;
+			}
+			else if ((ev.type == SDL_KEYDOWN) && (ev.key.repeat == 0) && (ev.key.keysym.sym == SDLK_k)) {
+				SetKeyVisible(window, !mIsKeyVisible);
 			}
 		}
 
@@ -530,6 +566,24 @@ s32 ApicViewer::InitConstantBuffer(ID3D11Device *dev)
 		}
 	}
 
+	// ピクセルシェーダー用（見せ方） 
+	{
+		D3D11_BUFFER_DESC bd;
+		bd.ByteWidth = ALIGN(sizeof(VIEWCB), 16);
+		bd.Usage = D3D11_USAGE_DEFAULT;
+		bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+		bd.CPUAccessFlags = 0;
+		bd.MiscFlags = 0;
+		bd.StructureByteStride = 0;
+
+		// 作成 
+		hr = dev->CreateBuffer(&bd, nullptr, &mCB_View);
+		if (FAILED(hr)) {
+			fprintf(stderr, "failed to create constant buffer for view.\n");
+			return (-1);
+		}
+	}
+
 	// ピクセルシェーダー用 
 	{
 		PSCB pscb = {0};
@@ -654,6 +708,25 @@ s32 ApicViewer::SetupRender(SDL_Window *window)
 	return (InitD3D(hWnd, dev, VsCode, strlen(VsCode), PsCode, strlen(PsCode)));
 }
 //--------------------------------------------------------------------------------------------------
+// SetKeyVisible
+// Desc		: 抜け色を、元の絵の色で見せるか、抜いて見せるかを決める。ウィンドウのタイトルにも出す 
+// Param	: ウィンドウ 
+//			: true=元の絵の色で見せる、false=抜く 
+// Return	: なし 
+//--------------------------------------------------------------------------------------------------
+void ApicViewer::SetKeyVisible(SDL_Window *window, bool isVisible)
+{
+	mIsKeyVisible = isVisible;
+
+	VIEWCB viewcb = {0};
+	viewcb.IsKeyVisible = isVisible ? 1 : 0;
+	ID3D11DeviceContext *ctx = ((AuroraDecoder*)mDecoder)->context();
+	ctx->UpdateSubresource(mCB_View, 0, nullptr, &viewcb, 0, 0);
+
+	std::string title = mTitle + (isVisible ? "  [K] 抜け色: 見せる" : "  [K] 抜け色: 抜く");
+	SDL_SetWindowTitle(window, title.c_str());
+}
+//--------------------------------------------------------------------------------------------------
 // RenderFrame
 // Desc		: フレーム描画 
 // Param	: ワールド行列 
@@ -717,6 +790,7 @@ void ApicViewer::RenderFrame(
 	// 描画 		
 	ctx->PSSetShaderResources(0, 1, &mTexSRV);
 	ctx->PSSetConstantBuffers(0, 1, &mCB_PS);
+	ctx->PSSetConstantBuffers(1, 1, &mCB_View);
 	ctx->Draw(4, 0);
 
 	// 表示 
