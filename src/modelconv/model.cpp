@@ -20,6 +20,9 @@
 #define	PART_WORDS			(32768)			// 1つの部品の上限。テクスチャのメモリの1バンク（64KB）
 #define	FIXED_ONE			(32767.0)		// 1.0
 #define	UV_MAX				(255)
+#define	SAMPLE_POINTS		(32)			// ボーンを減らすときに、ボーン1つで調べる点の数
+#define	SAMPLE_TIME			(1.0 / 15.0)	// 動きを調べる間隔（秒）
+#define	BEND_SIN			(0.2588)		// 動きがないときに、曲げてみる角度（30度）の、半分の sin
 #define	UV_SLACK			(0.001)			// UV の計算のずれ。これくらいなら、0 と見なす
 
 typedef std::array<s16, WORDS_T_N>	WORDS;		// チップに送る形の頂点。足りないところは 0
@@ -41,13 +44,29 @@ static s16 ToFixed(double v)
 // build
 // Desc		: 組み直す
 // Param	: 読んだ glTF
+//			: ボーンの数の上限。0 なら減らさない
+//			: 残すボーンの名前
+//			: 減らすボーンを選ぶのに使う動き
 // Return	: 描くものがあれば true
 //--------------------------------------------------------------------------------------------------
-bool Model::build(const Glb &glb)
+bool Model::build(Glb *source, s32 boneMax, const std::vector<std::string> &keeps, const GLBLIST &motions)
 {
+	const Glb &glb = *source;
 	stat = {};
+	reduceError = 0.0;
 	BuildBones(glb);
 	BuildGroups(glb);
+	sourceBones = (s32)bones.size();
+	if ((boneMax > 0) && (sourceBones > boneMax)) {
+		ReduceBones(boneMax, keeps, motions);
+		source->pose(GLBANIMATION(), 0.0);		// 動きを調べるのに使ったので、休みの姿勢に戻す
+
+		// ボーンが変わったので、三角形を振り分け直す
+		stat = {};
+		materials.clear();
+		mGroups.clear();
+		BuildGroups(glb);
+	}
 	if (mGroups.empty()) {
 		fprintf(stderr, "no triangle is found.\n");
 		return (false);
@@ -118,6 +137,155 @@ void Model::BuildBones(const Glb &glb)
 			mBoneOf[i] = (s32)bones.size();
 			bones.push_back(bone);
 			isMoved = true;
+		}
+	}
+}
+//--------------------------------------------------------------------------------------------------
+// ReduceBones
+// Desc		: ボーンを、親にまとめて減らす
+//			: まとめたボーンの頂点は、親に付いて動くので、その分だけずれる。全部の動きの中で、ずれ（頂点の動く長さ × 受け持つ面積）が一番増えないものから、1つずつまとめる。子のボーンは、まとめた先の子になるので、ずれない
+// Param	: ボーンの数の上限
+//			: 残すボーンの名前
+//			: 動き。なければ、どのボーンも同じだけ曲がると考える
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+void Model::ReduceBones(s32 boneMax, const std::vector<std::string> &keeps, const GLBLIST &motions)
+{
+	struct POINT {
+		VEC3	pos;
+		double	area;
+	};
+	const s32 count = (s32)bones.size();
+
+	// ボーンごとに、三角形の真ん中を代わりの点にする
+	std::vector<std::vector<POINT> > points(count);
+	double total = 0.0;
+	for (const GROUP &g : mGroups) {
+		const size_t triangles = g.vertices.size() / 3;
+		const size_t step = triangles / SAMPLE_POINTS + 1;
+		for (size_t i = 0; i < triangles; i += step) {
+			const VERTEX *v = &g.vertices[i * 3];
+			POINT p;
+			p.pos = vecScale(vecAdd(vecAdd(v[0].pos, v[1].pos), v[2].pos), 1.0 / 3.0);
+			p.area = vecLength(vecCross(vecSub(v[1].pos, v[0].pos), vecSub(v[2].pos, v[0].pos))) * 0.5 * step;
+			points[g.bone].push_back(p);
+			total += p.area;
+		}
+	}
+
+	// 1コマごとに、休みの姿勢から、どう動いたか
+	std::vector<std::vector<MTX> > frames;
+	std::vector<MTX> back;
+	for (const MODELBONE &b : bones) {
+		back.push_back(mtxInverse(b.world));
+	}
+	for (Glb *motion : motions) {
+		std::map<std::string, s32> table;
+		for (size_t i = 0; i < motion->nodes.size(); i++) {
+			table.insert(std::make_pair(motion->nodes[i].name, (s32)i));
+		}
+		for (const GLBANIMATION &a : motion->animations) {
+			for (double time = 0.0; time <= a.length; time += SAMPLE_TIME) {
+				motion->pose(a, time);
+				std::vector<MTX> now;
+				std::vector<MTX> moved;
+				for (s32 i = 0; i < count; i++) {
+					auto it = table.find(bones[i].name);
+					const MTX parent = (bones[i].parent >= 0) ? now[bones[i].parent] : mtxIdentity();
+					now.push_back((it != table.end()) ? mtxOrthonormal(motion->nodes[it->second].world) : mtxMultiply(parent, bones[i].local));
+					moved.push_back(mtxMultiply(now[i], back[i]));
+				}
+				frames.push_back(moved);
+			}
+		}
+	}
+	if (frames.empty()) {			// 動きがなければ、1つずつのボーンを、3つの軸に曲げてみる
+		for (s32 axis = 0; axis < 3; axis++) {
+			QUAT bend = { (axis == 0) ? BEND_SIN : 0.0, (axis == 1) ? BEND_SIN : 0.0, (axis == 2) ? BEND_SIN : 0.0, sqrt(1.0 - BEND_SIN * BEND_SIN) };
+			std::vector<MTX> now;
+			std::vector<MTX> moved;
+			for (s32 i = 0; i < count; i++) {
+				MTX local = mtxMultiply(bones[i].local, mtxFromTRS({ 0, 0, 0 }, bend, { 1, 1, 1 }));
+				now.push_back((bones[i].parent >= 0) ? mtxMultiply(now[bones[i].parent], local) : bones[i].world);
+				moved.push_back(mtxMultiply(now[i], back[i]));
+			}
+			frames.push_back(moved);
+		}
+	}
+
+	// 元のボーン from の頂点が、to に付いて動いたときのずれ。一番悪いコマ
+	auto error = [&](s32 from, s32 to) {
+		double worst = 0.0;
+		for (const std::vector<MTX> &f : frames) {
+			double sum = 0.0;
+			for (const POINT &p : points[from]) {
+				sum += vecLength(vecSub(mtxPoint(f[from], p.pos), mtxPoint(f[to], p.pos))) * p.area;
+			}
+			worst = std::max(worst, sum);
+		}
+		return (worst);
+	};
+
+	std::vector<s32> owner(count);			// 元のボーンの頂点を、今どのボーンが動かしているか
+	std::vector<double> now(count, 0.0);	// そのずれ
+	std::vector<u8> isAlive(count, 1);
+	for (s32 i = 0; i < count; i++) {
+		owner[i] = i;
+	}
+	for (s32 rest = count; rest > boneMax; rest--) {
+		s32 best = -1;
+		double bestCost = 0.0;
+		for (s32 i = 0; i < count; i++) {
+			if (!isAlive[i] || (bones[i].parent < 0) || (std::find(keeps.begin(), keeps.end(), bones[i].name) != keeps.end())) {
+				continue;
+			}
+			double cost = 0.0;
+			for (s32 j = 0; j < count; j++) {
+				if (owner[j] == i) {
+					cost += error(j, bones[i].parent) - now[j];
+				}
+			}
+			if ((best < 0) || (cost < bestCost)) {
+				best = i;
+				bestCost = cost;
+			}
+		}
+		if (best < 0) {
+			break;							// これ以上は減らせない
+		}
+		const s32 parent = bones[best].parent;
+		isAlive[best] = 0;
+		for (s32 i = 0; i < count; i++) {
+			if (owner[i] == best) {
+				owner[i] = parent;
+				now[i] = error(i, parent);
+			}
+			if (isAlive[i] && (bones[i].parent == best)) {
+				bones[i].parent = parent;
+				bones[i].local = mtxMultiply(back[parent], bones[i].world);
+			}
+		}
+	}
+	for (double e : now) {
+		reduceError += (total > 0.0) ? (e / total) : 0.0;
+	}
+
+	// 番号を詰める。順番は変えないので、親は前にあるまま
+	std::vector<MODELBONE> alive;
+	std::vector<s32> newNo(count, -1);
+	for (s32 i = 0; i < count; i++) {
+		if (isAlive[i]) {
+			newNo[i] = (s32)alive.size();
+			alive.push_back(bones[i]);
+			if (bones[i].parent >= 0) {
+				alive.back().parent = newNo[bones[i].parent];
+			}
+		}
+	}
+	bones = alive;
+	for (size_t i = 0; i < mBoneOf.size(); i++) {
+		if (mBoneOf[i] >= 0) {
+			mBoneOf[i] = newNo[owner[mBoneOf[i]]];
 		}
 	}
 }
@@ -221,19 +389,21 @@ void Model::AddPrimitive(const Glb &glb, const GLBNODE &node, const GLBPRIMITIVE
 				s32 best = 0;
 				for (s32 j = 0; j < GLB_WEIGHTS; j++) {
 					if ((src.weights[j] > 0.0) && (src.joints[j] < (s32)skin->joints.size())) {
-						sum[src.joints[j]] += src.weights[j];
+						sum[mBoneOf[skin->joints[src.joints[j]]]] += src.weights[j];
 					}
 					best = (src.weights[j] > src.weights[best]) ? j : best;
 				}
-				strong[k] = src.joints[best];
+				strong[k] = (src.joints[best] < (s32)skin->joints.size()) ? mBoneOf[skin->joints[src.joints[best]]] : -1;
 			}
 			double most = 0.0;
 			for (const auto &s : sum) {
 				if (s.second > most) {
 					most = s.second;
-					by = s.first;
-					bone = mBoneOf[skin->joints[by]];
+					bone = s.first;
 				}
+			}
+			for (size_t j = 0; j < skin->joints.size(); j++) {
+				by = (mBoneOf[skin->joints[j]] == bone) ? (s32)j : by;
 			}
 			if ((strong[0] != strong[1]) || (strong[1] != strong[2])) {
 				stat.shared++;

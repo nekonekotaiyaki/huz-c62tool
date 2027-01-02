@@ -8,13 +8,15 @@
 #include "model.h"
 #include "motion.h"
 #include "output.h"
+#include <memory>
 #include <set>
 #include <stdio.h>
 
 #define	APP_NAME		("modelconv")
-#define	APP_VERSION		("0.03")
+#define	APP_VERSION		("0.04")
 #define	ERROR_MAX		(20)
 #define	MOTION_MAX		(64)		// --motion を並べられる数
+#define	KEEP_MAX		(64)
 #define	TOLERANCE		(0.004)		// 動きを間引いてよいずれ。モデルの大きさに対する割合
 
 static std::string GetBaseName(const char *filename);
@@ -64,6 +66,9 @@ static void PrintResult(const Glb &glb, const Model &model)
 			printf(", image %d (%dx%d)", m.image, glb.images[m.image].width, glb.images[m.image].height);
 		}
 		printf("\n");
+	}
+	if ((int)model.bones.size() < model.sourceBones) {
+		printf("  bones were reduced from %d. Error in the worst frame: %.1f mm on average\n", model.sourceBones, model.reduceError * 1000.0);
 	}
 	if (s.shared > 0) {
 		printf("  %d triangles are shared by two or more bones. Gaps may open there when it moves.\n", s.shared);
@@ -145,10 +150,12 @@ int main(int argc, char *argv[])
 	struct arg_lit *help = arg_lit0("h", "help", "show this help");
 	struct arg_str *output = arg_str0("o", NULL, "<file>", "output filename (without extension)");
 	struct arg_dbl *error = arg_dbl0(NULL, "error", "<m>", "allowed error of motion in meters (default: 0.4% of the model size)");
+	struct arg_int *boneMax = arg_int0(NULL, "bones", "<n>", "reduce bones to this number. Motions decide which bones are merged into their parents");
+	struct arg_str *keep = arg_strn(NULL, "keep", "<name>", 0, KEEP_MAX, "bone to keep when reducing (for holding things, etc.)");
 	struct arg_file *motion = arg_filen(NULL, "motion", "<file.glb>", 0, MOTION_MAX, "read motions from another file. Bones are matched by name");
 	struct arg_file *input = arg_file1(NULL, NULL, "<file.glb>", "input model (glTF 2.0 binary)");
 	struct arg_end *end = arg_end(ERROR_MAX);
-	void *table[] = { output, error, motion, help, input, end };
+	void *table[] = { output, error, boneMax, keep, motion, help, input, end };
 	int result = -1;
 
 	int errors = arg_parse(argc, argv, table);
@@ -166,7 +173,18 @@ int main(int argc, char *argv[])
 		std::string base = (output->count > 0) ? std::string(output->sval[0]) : GetBaseName(input->filename[0]);
 		Glb glb;
 		Model model;
-		if (glb.load(input->filename[0]) && model.build(glb) && outputModel(model, base) && outputImages(glb, base)) {
+		bool isOk = glb.load(input->filename[0]);
+
+		// 動きは、ボーンを減らすときにも見るので、先に全部読む
+		std::vector<std::unique_ptr<Glb> > others;
+		GLBLIST motions(1, &glb);
+		for (s32 i = 0; isOk && (i < motion->count); i++) {
+			others.push_back(std::unique_ptr<Glb>(new Glb));
+			isOk = others.back()->load(motion->filename[i]);
+			motions.push_back(others.back().get());
+		}
+		const std::vector<std::string> keeps(keep->sval, keep->sval + keep->count);
+		if (isOk && model.build(&glb, (boneMax->count > 0) ? boneMax->ival[0] : 0, keeps, motions) && outputModel(model, base) && outputImages(glb, base)) {
 			PrintResult(glb, model);
 
 			double size = 0.0;
@@ -175,10 +193,8 @@ int main(int argc, char *argv[])
 			}
 			double tolerance = (error->count > 0) ? error->dval[0] : (size * TOLERANCE);
 			std::set<std::string> used;
-			bool isOk = ConvertMotions(model, &glb, base, "", tolerance, &used);
-			for (s32 i = 0; isOk && (i < motion->count); i++) {
-				Glb other;
-				isOk = other.load(motion->filename[i]) && ConvertMotions(model, &other, base, GetBaseName(motion->filename[i]), tolerance, &used);
+			for (size_t i = 0; isOk && (i < motions.size()); i++) {
+				isOk = ConvertMotions(model, motions[i], base, (i > 0) ? GetBaseName(motion->filename[i - 1]) : std::string(), tolerance, &used);
 			}
 			result = isOk ? 0 : -1;
 		}
