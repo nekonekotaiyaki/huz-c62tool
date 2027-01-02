@@ -99,7 +99,11 @@ similar. Turn compression off when you export.
 
 - Triangles are split into parts by bone and material, and joined into triangle
   strips. HuC6273 cannot change the matrix in the middle of a strip, so each
-  triangle follows the one bone that pulls it most.
+  vertex follows the one bone that pulls it most.
+- Triangles shared by two or more bones, such as those at a knee, are kept apart.
+  They are stored in the coordinates of one of the bones, and the player moves
+  only the vertices of the other bones with the CPU. No gaps open next to the
+  parts. The number of these vertices is shown when you convert.
 - Each part is a ready-made list of HuC6273 commands. Put it in the texture
   memory and run it as a macro. There is no end word (`0xBEEF`).
 - Pictures can be up to 256x256. A texture that repeats inside one triangle is
@@ -112,7 +116,7 @@ similar. Turn compression off when you export.
   error in meters.
 - `--bones=24` reduces the bones to that number. All motions are examined, and the
   bones whose merging into their parents causes the least error go first. This means
-  fewer matrices, smaller motion data and fewer seams at the joints. Use
+  fewer matrices, smaller motion data and fewer shared triangles. Use
   `--keep=RightHand` for bones that must stay, such as hands that hold things.
 - Animated scale and morph targets are not converted.
 
@@ -120,13 +124,30 @@ Contents of `.amdl` (all numbers are little-endian):
 
 | Order | Contents |
 |---|---|
-| Header (16 bytes) | type (25), 0, number of bones, number of materials, number of parts, 0 (2 bytes each), number of bytes that follow (4 bytes) |
+| Header (16 bytes) | type (25), 0, number of bones, number of materials, number of parts, number of shared-triangle parts (2 bytes each), number of bytes that follow (4 bytes) |
 | Scale (8 bytes) | length of 1.0 in vertex coordinates (4 bytes, 1 m = 65536), place of the bone names (4 bytes, counted in bytes from the top of the file) |
 | Bones (24 bytes each) | parent (2 bytes, -1 if none), name (2 bytes, counted in bytes from the place of the names), rotation from the parent (quaternion x y z w, 2 bytes each, 1.0 = 32767), position from the parent (x y z, 4 bytes each, 1 m = 65536). A parent always comes first |
 | Materials (8 bytes each) | picture number (2 bytes, 0xFFFF if none), 0 (2 bytes), color (R G B A, 1 byte each) |
 | Parts (12 bytes each) | bone, material (2 bytes each), start and length of the commands (4 bytes each, counted in 2-byte words) |
 | Commands | triangle strips. `u v x y z nx ny nz` with a picture, `x y z nx ny nz` without one. Coordinates are seen from the bone |
+| Shared triangles | only if there are any. See the next table. Starts on a 4-byte boundary |
 | Names | bone names (UTF-8), each ended by 0 |
+
+Contents of the shared triangles:
+
+| Order | Contents |
+|---|---|
+| Header (8 bytes) | number of vertices to move, number of groups (2 bytes each), total length of the commands (4 bytes, counted in 2-byte words, up to 65535) |
+| Parts (12 bytes each) | same as the parts above |
+| Groups (8 bytes each) | bone of the part, bone the vertices follow, number of vertices, 0 (2 bytes each) |
+| Vertices (12 bytes each) | `x y z nx ny nz` (2 bytes each), seen from the bone they follow, in the order of the groups |
+| Commands | same as the commands above. Vertices to move hold their values in the rest pose |
+| Places | for each vertex, the number of places, then that many positions of `x`, counted in 2-byte words from the top of the commands (2 bytes each) |
+
+Move each vertex from the bone it follows to the bone of the part, write
+`x y z nx ny nz` at its places, and the part can be drawn like any other. The
+length of 1.0 is chosen so that the coordinates never overflow, however the
+joints bend.
 
 Contents of `.amot` (time is in 1/60 second):
 

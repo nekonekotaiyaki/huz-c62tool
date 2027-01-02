@@ -13,7 +13,7 @@
 #include <stdio.h>
 
 #define	APP_NAME		("modelconv")
-#define	APP_VERSION		("0.04")
+#define	APP_VERSION		("0.05")
 #define	ERROR_MAX		(20)
 #define	MOTION_MAX		(64)		// --motion を並べられる数
 #define	KEEP_MAX		(64)
@@ -58,6 +58,9 @@ static void PrintResult(const Glb &glb, const Model &model)
 		(int)model.bones.size(), (int)model.materials.size(), (int)glb.images.size(), (int)model.parts.size());
 	printf("  triangles %d, strips %d, vertices %d (list: %d, %.2f per triangle)\n",
 		s.triangles, s.strips, s.vertices, s.triangles * 3, (double)s.vertices / s.triangles);
+	for (const MODELPART &p : model.jointParts) {
+		words += p.commands.size();
+	}
 	printf("  commands %d bytes, 1.0 = %.4f m\n", (int)(words * 2), model.unit);
 	for (size_t i = 0; i < model.materials.size(); i++) {
 		const MODELMATERIAL &m = model.materials[i];
@@ -70,8 +73,8 @@ static void PrintResult(const Glb &glb, const Model &model)
 	if ((int)model.bones.size() < model.sourceBones) {
 		printf("  bones were reduced from %d. Error in the worst frame: %.1f mm on average\n", model.sourceBones, model.reduceError * 1000.0);
 	}
-	if (s.shared > 0) {
-		printf("  %d triangles are shared by two or more bones. Gaps may open there when it moves.\n", s.shared);
+	if (s.joints > 0) {
+		printf("  joints: %d triangles are shared by two or more bones. The CPU moves their %d vertices\n", s.joints, (int)model.jointVertices.size());
 	}
 	if (s.dropped > 0) {
 		printf("  %d triangles have no area and were removed.\n", s.dropped);
